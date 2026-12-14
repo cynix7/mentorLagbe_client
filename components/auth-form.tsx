@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   Eye,
@@ -41,6 +42,10 @@ export function AuthForm({ mode, onSubmit }: AuthFormProps) {
   const [selectedRole, setSelectedRole] = useState<"student" | "tutor">(
     "student"
   )
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [confirmPasswordError, setConfirmPasswordError] = useState<
+    string | null
+  >(null)
   const [submittedPayload, setSubmittedPayload] = useState<Record<
     string,
     FormDataEntryValue
@@ -48,8 +53,29 @@ export function AuthForm({ mode, onSubmit }: AuthFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setPasswordError(null)
+    setConfirmPasswordError(null)
+
     const formData = new FormData(event.currentTarget)
     const data = Object.fromEntries(formData.entries())
+
+    if (isSignUp) {
+      const password = String(data.password ?? "")
+      const confirmPassword = String(data.confirmPassword ?? "")
+
+      if (password.length < 8) {
+        setPasswordError("Password must be at least 8 characters long.")
+        setSubmittedPayload(null)
+        return
+      }
+
+      if (password !== confirmPassword) {
+        setConfirmPasswordError("Passwords do not match.")
+        setSubmittedPayload(null)
+        return
+      }
+    }
+
     setSubmittedPayload(data)
     await onSubmit?.(data)
   }
@@ -204,6 +230,11 @@ export function AuthForm({ mode, onSubmit }: AuthFormProps) {
                 type={showPassword ? "text" : "password"}
                 required
                 minLength={8}
+                aria-invalid={Boolean(passwordError)}
+                onChange={() => {
+                  if (passwordError) setPasswordError(null)
+                  if (confirmPasswordError) setConfirmPasswordError(null)
+                }}
                 autoComplete={isSignUp ? "new-password" : "current-password"}
                 placeholder="Minimum 8 characters"
                 className="h-10 rounded-xl pr-10 pl-9"
@@ -221,6 +252,12 @@ export function AuthForm({ mode, onSubmit }: AuthFormProps) {
                 )}
               </button>
             </div>
+            {passwordError && (
+              <p className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+                <AlertCircle className="size-3.5 shrink-0" />
+                {passwordError}
+              </p>
+            )}
           </div>
 
           {isSignUp && (
@@ -234,6 +271,10 @@ export function AuthForm({ mode, onSubmit }: AuthFormProps) {
                   type={showConfirmPassword ? "text" : "password"}
                   required
                   minLength={8}
+                  aria-invalid={Boolean(confirmPasswordError)}
+                  onChange={() => {
+                    if (confirmPasswordError) setConfirmPasswordError(null)
+                  }}
                   autoComplete="new-password"
                   placeholder="Re-enter your password"
                   className="h-10 rounded-xl pr-10 pl-9"
@@ -255,6 +296,12 @@ export function AuthForm({ mode, onSubmit }: AuthFormProps) {
                   )}
                 </button>
               </div>
+              {confirmPasswordError && (
+                <p className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+                  <AlertCircle className="size-3.5 shrink-0" />
+                  {confirmPasswordError}
+                </p>
+              )}
             </div>
           )}
 
