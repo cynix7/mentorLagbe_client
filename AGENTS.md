@@ -10,8 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # mentor-lagbe-client
 
-Next.js 16 App Router UI starter (React 19, TypeScript, Tailwind v4, shadcn/ui).
-There is no test suite, CI, or backend yet.
+Next.js 16 App Router app (React 19, TypeScript, Tailwind v4, shadcn/ui, Better Auth + MongoDB).
+There is no test suite or CI yet.
 
 ## Commands
 
@@ -25,6 +25,15 @@ Uses npm (`package-lock.json`). Node 22+ is required by the `cn` package.
 
 No test runner exists; use `npm run lint` and `npm run typecheck` as the baseline checks.
 Run `npm run build` after changing routes or `next.config.ts`.
+
+## Auth
+
+- `lib/auth.ts` is the server-only Better Auth config (Mongo adapter). Do not replace it with demo/mock auth.
+- `lib/auth-client.ts` is the browser client and infers the `role` field from the server config.
+- Server components use `getSessionUser()` from `lib/session.ts`; client components use `authClient.useSession()`.
+- Sign-in/sign-up UI is in `components/auth-form.tsx`; the API handler is `app/api/auth/[...all]/route.ts`.
+- Requires MongoDB at `mongodb://localhost:27017` plus `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; Google login also needs `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+- Roles are `student` / `tutor` / `admin` on `user.role`; shared role types and helpers live in `lib/user.ts`.
 
 ## UI stack gotchas
 
