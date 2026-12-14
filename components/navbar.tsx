@@ -17,7 +17,6 @@ import {
 } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -37,12 +36,6 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { authClient } from "@/lib/auth-client"
-import {
-  getInitials,
-  ROLE_LABELS,
-  toSessionUser,
-  type UserRole,
-} from "@/lib/user"
 import { cn } from "@/lib/utils"
 
 const PUBLIC_NAV_ITEMS = [
@@ -52,14 +45,6 @@ const PUBLIC_NAV_ITEMS = [
   { label: "How It Works / About", href: "/about", icon: Info },
 ] as const
 
-const ROLE_BADGE_STYLES: Record<UserRole, string> = {
-  student:
-    "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
-  tutor:
-    "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
-  admin:
-    "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-}
 
 function isActiveRoute(pathname: string, href: string) {
   if (href === "/") {
@@ -76,8 +61,6 @@ export function Navbar() {
   const [isSigningOut, setIsSigningOut] = useState(false)
 
   const sessionUser = session?.user
-    ? toSessionUser(session.user as Parameters<typeof toSessionUser>[0])
-    : null
   const avatarSrc = session?.user?.image || undefined
 
   async function handleSignOut() {
@@ -157,21 +140,13 @@ export function Navbar() {
                 <Avatar size="sm">
                   <AvatarImage src={avatarSrc} alt={sessionUser.name} />
                   <AvatarFallback>
-                    {getInitials(sessionUser.name)}
+                    {sessionUser.name}
                   </AvatarFallback>
                 </Avatar>
                 <span className="max-w-32 truncate text-sm font-medium text-foreground">
                   {sessionUser.name}
                 </span>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "font-semibold",
-                    ROLE_BADGE_STYLES[sessionUser.role]
-                  )}
-                >
-                  {ROLE_LABELS[sessionUser.role]}
-                </Badge>
+
                 <ChevronDown className="size-4 text-muted-foreground" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60 p-1.5">
@@ -181,15 +156,7 @@ export function Navbar() {
                       <span className="truncate text-sm font-semibold text-foreground">
                         {sessionUser.name}
                       </span>
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "shrink-0",
-                          ROLE_BADGE_STYLES[sessionUser.role]
-                        )}
-                      >
-                        {ROLE_LABELS[sessionUser.role]}
-                      </Badge>
+
                     </div>
                     <span className="truncate text-xs font-normal text-muted-foreground">
                       {sessionUser.email}
@@ -310,7 +277,7 @@ export function Navbar() {
                         <Avatar size="lg">
                           <AvatarImage src={avatarSrc} alt={sessionUser.name} />
                           <AvatarFallback>
-                            {getInitials(sessionUser.name)}
+                            {sessionUser.name}
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0 flex-1">
@@ -318,15 +285,7 @@ export function Navbar() {
                             <p className="truncate text-sm font-semibold text-foreground">
                               {sessionUser.name}
                             </p>
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                "shrink-0",
-                                ROLE_BADGE_STYLES[sessionUser.role]
-                              )}
-                            >
-                              {ROLE_LABELS[sessionUser.role]}
-                            </Badge>
+
                           </div>
                           <p className="truncate text-xs text-muted-foreground">
                             {sessionUser.email}
