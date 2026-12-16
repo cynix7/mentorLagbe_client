@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import {
   AlertCircle,
   ArrowLeft,
@@ -114,6 +116,7 @@ function validateForm(values: FormValues): FormErrors {
 }
 
 export default function PostTuitionPage() {
+  const router = useRouter()
   const { data: session } = authClient.useSession()
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES)
   const [errors, setErrors] = useState<FormErrors>({})
@@ -150,44 +153,37 @@ export default function PostTuitionPage() {
         classLevel: values.classLevel.trim(),
         mode: values.mode,
         location:
-          values.location.trim() ||
-          (values.mode === "Online" ? "Online" : ""),
+          values.location.trim() || (values.mode === "Online" ? "Online" : ""),
         monthlyFee: Number(values.monthlyFee),
         daysPerWeek: Number(values.daysPerWeek),
         description: values.description.trim(),
         bannerImage: values.bannerImage.trim(),
         approvalStatus: "pending" as const,
+        activeStatus: "active" as const,
         tutorId: session?.user?.id,
         tutorName: session?.user?.name,
         tutorEmail: session?.user?.email,
       }
 
-      const response= await postTuition(payload);
-
-      const data = (await response.json().catch(() => ({}))) as {
+      const data = (await postTuition(payload)) as {
         message?: string
-        error?: string
       }
 
-      if (!response.ok) {
-        setSubmitError(
-          data.message ||
-            data.error ||
-            `Failed to submit tuition (status ${response.status}).`
-        )
-        return
-      }
-
-      setSubmitSuccess(
-        data.message ||
-          "Tuition submitted with pending status. An admin will review it shortly."
-      )
+      const successMessage =
+        data?.message ||
+        "Tuition submitted with pending status. An admin will review it shortly."
+      setSubmitSuccess(successMessage)
       setValues(INITIAL_VALUES)
       setErrors({})
-    } catch {
-      setSubmitError(
-        "Unable to reach /api/tuitions. Make sure the backend API route is running."
-      )
+      toast.success(successMessage)
+      router.push("/dashboard/tutor/my-tuitions")
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : "Unable to submit tuition. Make sure the backend API is running."
+      setSubmitError(errorMessage)
+      toast.error(errorMessage)
     } finally {
       setIsSubmitting(false)
     }

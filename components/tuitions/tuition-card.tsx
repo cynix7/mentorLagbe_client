@@ -18,7 +18,7 @@ export const TUITION_MODE_BADGE_STYLES: Record<TuitionMode, string> = {
 }
 
 interface TuitionCardProps {
-  tuition: TuitionItem
+  tuition: TuitionItem & { _id?: string }
   onViewDetails?: (tuition: TuitionItem) => void
 }
 
@@ -33,6 +33,10 @@ export function TuitionCard({ tuition, onViewDetails }: TuitionCardProps) {
     tuition.mode === "Home Tuition" || tuition.mode === "Group Batch"
       ? "Offline"
       : tuition.mode
+  const detailId = tuition._id || tuition.id
+  const detailHref = detailId
+    ? `/tuitions/${encodeURIComponent(detailId)}`
+    : "/tuitions"
 
   return (
     <article className="flex h-full w-full flex-col justify-between rounded-2xl border border-border/85 bg-card p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/45 hover:shadow-lg">
@@ -106,7 +110,7 @@ export function TuitionCard({ tuition, onViewDetails }: TuitionCardProps) {
             size="sm"
             nativeButton={false}
             className="rounded-xl px-4"
-            render={<Link href="/tuitions" />}
+            render={<Link href={detailHref} />}
           >
             View Details
           </Button>

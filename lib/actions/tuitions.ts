@@ -1,4 +1,5 @@
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
+
 interface FormValues {
   title: string
   subject: string
@@ -9,7 +10,37 @@ interface FormValues {
   daysPerWeek: number
   description: string
   bannerImage: string
+  activeStatus?: "active" | "closed"
   approvalStatus?: "pending" | "approved" | "rejected"
+  tutorId?: string
+  tutorName?: string
+  tutorEmail?: string
+}
+
+async function parseActionResponse(
+  response: Response,
+  fallbackMessage: string
+) {
+  const text = await response.text()
+  let data: { message?: string; error?: string } | null = null
+  if (text) {
+    try {
+      data = JSON.parse(text) as { message?: string; error?: string }
+    } catch {
+      data = null
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message ||
+        data?.error ||
+        text ||
+        `${fallbackMessage} (status ${response.status}).`
+    )
+  }
+
+  return data ?? { ok: true }
 }
 
 export const postTuition = async (tuitionData: FormValues) => {
@@ -20,10 +51,27 @@ export const postTuition = async (tuitionData: FormValues) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(tuitionData),
-    });
-    return await response.json();
+    })
+
+    return await parseActionResponse(response, "Failed to submit tuition")
   } catch (error) {
-    console.error("Error posting tuition:", error);
-    throw error;
+    console.error("Error posting tuition:", error)
+    throw error
   }
-};
+}
+
+export const deleteTuition = async (tuitionId: string) => {
+  try {
+    const response = await fetch(
+      `${BASE_URL}/tuitions/${encodeURIComponent(tuitionId)}`,
+      {
+        method: "DELETE",
+      }
+    )
+
+    return await parseActionResponse(response, "Failed to delete tuition")
+  } catch (error) {
+    console.error("Error deleting tuition:", error)
+    throw error
+  }
+}
