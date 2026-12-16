@@ -1,6 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -37,6 +43,7 @@ import {
 import { authClient } from "@/lib/auth-client"
 import type { TuitionItem, TuitionMode } from "@/lib/tuitions"
 import { cn } from "@/lib/utils"
+import { getTuitions } from "@/lib/api/tuitions"
 
 interface TutorTuition extends TuitionItem {
   _id?: string
@@ -90,8 +97,7 @@ const APPROVAL_BADGE_CONFIG: Record<
   },
   rejected: {
     label: "Rejected",
-    className:
-      "border-destructive/30 bg-destructive/10 text-destructive",
+    className: "border-destructive/30 bg-destructive/10 text-destructive",
     dotClassName: "bg-destructive",
     icon: XCircle,
   },
@@ -176,19 +182,39 @@ function toEditFormValues(tuition: TutorTuition): EditFormValues {
   }
 }
 
+function normalizeTuitionItem(
+  item: Partial<TutorTuition>,
+  index: number
+): TutorTuition {
+  const resolvedId =
+    typeof item.id === "string" && item.id.trim()
+      ? item.id
+      : typeof item._id === "string" && item._id.trim()
+        ? item._id
+        : `tuition-${index}`
+
+  return {
+    ...(item as TutorTuition),
+    id: resolvedId,
+    title: item.title ?? "",
+    subject: item.subject ?? "",
+    classLevel: item.classLevel ?? "",
+    mode: item.mode ?? "Home Tuition",
+  }
+}
+
 function isTuitionActive(tuition: TutorTuition): boolean {
   if (typeof tuition.isActive === "boolean") return tuition.isActive
   return tuition.status !== "closed"
 }
 
 export default function MyTuitionsPage() {
-  const { data: session, isPending: isSessionPending } =
-    authClient.useSession()
+  const { data: session, isPending: isSessionPending } = authClient.useSession()
   const tutorId = session?.user?.id
   const tutorEmail = session?.user?.email
 
   const [tuitions, setTuitions] = useState<TutorTuition[]>([])
-  const isLoading = false
+  const [fetchedKey, setFetchedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
   const [actionBanner, setActionBanner] = useState<{
@@ -213,20 +239,72 @@ export default function MyTuitionsPage() {
   const [editErrors, setEditErrors] = useState<EditFormErrors>({})
   const [isSavingEdit, setIsSavingEdit] = useState(false)
 
+  const fetchKey =
+    !isSessionPending && (tutorId || tutorEmail)
+      ? `${tutorId ?? ""}:${tutorEmail ?? ""}:${reloadTick}`
+      : null
+  const isLoading = fetchKey !== null && fetchedKey !== fetchKey
+
   const handleRefresh = useCallback(() => {
     setLoadError(null)
     setReloadTick((prev) => prev + 1)
   }, [])
 
   useEffect(() => {
-    if (isSessionPending) return
-    if (!tutorId && !tutorEmail) return
+    if (!fetchKey) return
 
-    // TODO: Call GET API here to fetch tuitions for tutorId / tutorEmail, then setTuitions(items)
-  }, [isSessionPending, reloadTick, tutorEmail, tutorId])
+    let cancelled = false
+
+    const fetchTuitions = async () => {
+      try {
+        const data = (await getTuitions()) as
+          | Partial<TutorTuition>[]
+          | {
+            tuitions?: Partial<TutorTuition>[]
+            data?: Partial<TutorTuition>[]
+            message?: string
+            error?: string
+          }
+        const rawItems = Array.isArray(data)
+          ? data
+          : (data?.tuitions ?? data?.data ?? null)
+
+        if (!rawItems) {
+          throw new Error(
+            (!Array.isArray(data) && (data?.message || data?.error)) ||
+            "Failed to fetch tuitions."
+          )
+        }
+
+        if (!cancelled) {
+          setTuitions(rawItems.map(normalizeTuitionItem))
+          setLoadError(null)
+          setFetchedKey(fetchKey)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "Failed to fetch tuitions."
+          )
+          setFetchedKey(fetchKey)
+        }
+      }
+    }
+
+    fetchTuitions()
+
+    return () => {
+      cancelled = true
+    }
+  }, [fetchKey])
 
   const statusCounts = useMemo(() => {
-    const counts = { all: tuitions.length, pending: 0, approved: 0, rejected: 0 }
+    const counts = {
+      all: tuitions.length,
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+    }
     for (const item of tuitions) {
       const status = item.approvalStatus ?? "pending"
       counts[status] += 1
@@ -242,8 +320,8 @@ export default function MyTuitionsPage() {
         approvalFilter === "all" || approval === approvalFilter
       const matchesQuery =
         !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.subject.toLowerCase().includes(q) ||
+        (item.title ?? "").toLowerCase().includes(q) ||
+        (item.subject ?? "").toLowerCase().includes(q) ||
         (item.location ?? "").toLowerCase().includes(q)
       return matchesFilter && matchesQuery
     })
@@ -324,10 +402,10 @@ export default function MyTuitionsPage() {
         prev.map((item) =>
           item.id === tuition.id
             ? {
-                ...item,
-                status: nextStatus,
-                isActive: nextStatus === "active",
-              }
+              ...item,
+              status: nextStatus,
+              isActive: nextStatus === "active",
+            }
             : item
         )
       )
@@ -358,7 +436,7 @@ export default function MyTuitionsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <Button
@@ -388,9 +466,7 @@ export default function MyTuitionsPage() {
             disabled={isLoading}
             onClick={handleRefresh}
           >
-            <RefreshCw
-              className={cn("size-4", isLoading && "animate-spin")}
-            />
+            <RefreshCw className={cn("size-4", isLoading && "animate-spin")} />
             Refresh
           </Button>
           <Button
@@ -423,7 +499,7 @@ export default function MyTuitionsPage() {
         </div>
       )}
 
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 lg:flex-row lg:items-center">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -446,7 +522,7 @@ export default function MyTuitionsPage() {
                 <span>{tab.label}</span>
                 <span
                   className={cn(
-                    "rounded-full px-1.5 py-0.2 text-xs",
+                    "rounded-full px-1.5 py-0.5 text-xs",
                     active
                       ? "bg-primary-foreground/20 text-primary-foreground"
                       : "bg-muted text-muted-foreground"
@@ -542,8 +618,8 @@ export default function MyTuitionsPage() {
         </div>
       ) : (
         <>
-          <div className="space-y-3 md:hidden">
-            {filteredTuitions.map((tuition) => {
+          <div className="space-y-3 lg:hidden">
+            {filteredTuitions.map((tuition, index) => {
               const approvalKey = tuition.approvalStatus ?? "pending"
               const approvalBadge = APPROVAL_BADGE_CONFIG[approvalKey]
               const active = isTuitionActive(tuition)
@@ -552,19 +628,20 @@ export default function MyTuitionsPage() {
               const isDeleting = deletingId === tuition.id
               const isConfirmingDelete = confirmDeleteId === tuition.id
               const isOnline = tuition.mode === "Online"
-              const levelLabel = /^class\b/i.test(tuition.classLevel)
-                ? tuition.classLevel
-                : `Class ${tuition.classLevel}`
+              const rawClassLevel = tuition.classLevel ?? ""
+              const levelLabel = /^class\b/i.test(rawClassLevel)
+                ? rawClassLevel
+                : `Class ${rawClassLevel}`
 
               return (
                 <article
-                  key={tuition.id}
+                  key={tuition.id || tuition._id || index}
                   className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
                 >
                   <div className="flex items-start gap-3">
                     <div className="h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-muted/40">
                       {tuition.bannerImage &&
-                      isValidHttpUrl(tuition.bannerImage) ? (
+                        isValidHttpUrl(tuition.bannerImage) ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={tuition.bannerImage}
@@ -715,204 +792,217 @@ export default function MyTuitionsPage() {
             })}
           </div>
 
-          <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-sm md:block">
+          <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:block">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-border bg-muted/40 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                  <th className="px-5 py-3.5">Tuition</th>
-                  <th className="px-4 py-3.5">Subject &amp; Level</th>
-                  <th className="px-4 py-3.5">Monthly Fee</th>
-                  <th className="px-4 py-3.5">Approval Status</th>
-                  <th className="px-4 py-3.5">Active Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-sm">
-                {filteredTuitions.map((tuition) => {
-                  const approvalKey = tuition.approvalStatus ?? "pending"
-                  const approvalBadge = APPROVAL_BADGE_CONFIG[approvalKey]
-                  const active = isTuitionActive(tuition)
-                  const fee = tuition.monthlyFee ?? tuition.salary
-                  const isToggling = togglingId === tuition.id
-                  const isDeleting = deletingId === tuition.id
-                  const isConfirmingDelete = confirmDeleteId === tuition.id
-                  const isOnline = tuition.mode === "Online"
-                  const levelLabel = /^class\b/i.test(tuition.classLevel)
-                    ? tuition.classLevel
-                    : `Class ${tuition.classLevel}`
+              <table className="w-full table-fixed border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    <th className="w-auto py-3.5 pr-3 pl-4 xl:pl-5">Tuition</th>
+                    <th className="w-28 px-2.5 py-3.5 xl:w-36 xl:px-3.5">
+                      Subject &amp; Level
+                    </th>
+                    <th className="w-22 px-2.5 py-3.5 xl:w-28 xl:px-3.5">
+                      Monthly Fee
+                    </th>
+                    <th className="w-26 px-2.5 py-3.5 xl:w-32 xl:px-3.5">
+                      Approval Status
+                    </th>
+                    <th className="w-24 px-2.5 py-3.5 xl:w-28 xl:px-3.5">
+                      Active Status
+                    </th>
+                    <th className="w-28 py-3.5 pr-4 pl-2 text-right xl:w-32 xl:pr-5">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border text-sm">
+                  {filteredTuitions.map((tuition, index) => {
+                    const approvalKey = tuition.approvalStatus ?? "pending"
+                    const approvalBadge = APPROVAL_BADGE_CONFIG[approvalKey]
+                    const active = isTuitionActive(tuition)
+                    const fee = tuition.monthlyFee ?? tuition.salary
+                    const isToggling = togglingId === tuition.id
+                    const isDeleting = deletingId === tuition.id
+                    const isConfirmingDelete = confirmDeleteId === tuition.id
+                    const isOnline = tuition.mode === "Online"
+                    const rawClassLevel = tuition.classLevel ?? ""
+                    const levelLabel = /^class\b/i.test(rawClassLevel)
+                      ? rawClassLevel
+                      : `Class ${rawClassLevel}`
 
-                  return (
-                    <tr
-                      key={tuition.id}
-                      className="transition-colors hover:bg-muted/30"
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3.5">
-                          <div className="h-11 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-muted/40">
-                            {tuition.bannerImage &&
-                            isValidHttpUrl(tuition.bannerImage) ? (
-                              /* eslint-disable-next-line @next/next/no-img-element */
-                              <img
-                                src={tuition.bannerImage}
-                                alt={tuition.title}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                                <ImageIcon className="size-4" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0 max-w-xs">
-                            <p className="truncate font-semibold text-foreground">
-                              {tuition.title}
-                            </p>
-                            <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
-                              {isOnline ? (
-                                <Globe className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    return (
+                      <tr
+                        key={tuition.id || tuition._id || index}
+                        className="transition-colors hover:bg-muted/30"
+                      >
+                        <td className="py-3.5 pr-3 pl-4 xl:pl-5">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="h-10 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted/40">
+                              {tuition.bannerImage &&
+                                isValidHttpUrl(tuition.bannerImage) ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={tuition.bannerImage}
+                                  alt={tuition.title}
+                                  className="h-full w-full object-cover"
+                                />
                               ) : (
-                                <MapPin className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                                <div className="flex h-full w-full items-center justify-center text-muted-foreground">
+                                  <ImageIcon className="size-4" />
+                                </div>
                               )}
-                              <span className="truncate">
-                                {tuition.location || tuition.mode}
-                              </span>
-                            </p>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-semibold text-foreground">
+                                {tuition.title}
+                              </p>
+                              <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                {isOnline ? (
+                                  <Globe className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                ) : (
+                                  <MapPin className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                                )}
+                                <span className="truncate">
+                                  {tuition.location || tuition.mode}
+                                </span>
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className="px-4 py-3.5">
-                        <div className="flex flex-col items-start gap-1">
-                          <Badge
-                            variant="outline"
-                            className="border-emerald-500/25 bg-emerald-500/10 text-xs font-medium text-emerald-700 dark:text-emerald-300"
-                          >
-                            {tuition.subject}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {levelLabel}
-                          </span>
-                        </div>
-                      </td>
+                        <td className="px-2.5 py-3.5 xl:px-3.5">
+                          <div className="flex min-w-0 flex-col items-start gap-1">
+                            <Badge
+                              variant="outline"
+                              className="max-w-full border-emerald-500/25 bg-emerald-500/10 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                            >
+                              <span className="truncate">
+                                {tuition.subject}
+                              </span>
+                            </Badge>
+                            <span className="max-w-full truncate text-xs text-muted-foreground">
+                              {levelLabel}
+                            </span>
+                          </div>
+                        </td>
 
-                      <td className="px-4 py-3.5 font-mono font-semibold whitespace-nowrap text-foreground tabular-nums">
-                        {typeof fee === "number"
-                          ? `৳${fee.toLocaleString()}`
-                          : "Negotiable"}
-                      </td>
+                        <td className="px-2.5 py-3.5 font-mono text-sm font-semibold whitespace-nowrap text-foreground tabular-nums xl:px-3.5">
+                          {typeof fee === "number"
+                            ? `৳${fee.toLocaleString()}`
+                            : "Negotiable"}
+                        </td>
 
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                            approvalBadge.className
-                          )}
-                        >
+                        <td className="px-2.5 py-3.5 whitespace-nowrap xl:px-3.5">
                           <span
                             className={cn(
-                              "size-1.5 rounded-full",
-                              approvalBadge.dotClassName
+                              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
+                              approvalBadge.className
                             )}
-                          />
-                          {approvalBadge.label}
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          disabled={isToggling || isDeleting}
-                          onClick={() => handleToggleActive(tuition)}
-                          title={
-                            active
-                              ? "Click to mark Closed"
-                              : "Click to mark Active"
-                          }
-                          className={cn(
-                            "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                            active
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                              : "border-border bg-muted/60 text-muted-foreground hover:bg-muted"
-                          )}
-                        >
-                          {isToggling ? (
-                            <Loader2 className="size-3 animate-spin" />
-                          ) : (
-                            <Power className="size-3" />
-                          )}
-                          {active ? "Active" : "Closed"}
-                        </button>
-                      </td>
-
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                        {isConfirmingDelete ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="destructive"
-                              disabled={isDeleting}
-                              onClick={() => handleDelete(tuition.id)}
-                            >
-                              {isDeleting ? (
-                                <Loader2 className="size-3 animate-spin" />
-                              ) : (
-                                "Confirm"
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                approvalBadge.dotClassName
                               )}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="ghost"
-                              disabled={isDeleting}
-                              onClick={() => setConfirmDeleteId(null)}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="inline-flex items-center gap-1">
-                            <Button
-                              type="button"
-                              size="icon-sm"
-                              variant="ghost"
-                              aria-label={`View ${tuition.title}`}
-                              onClick={() => setViewingTuition(tuition)}
-                            >
-                              <Eye className="size-4 text-muted-foreground" />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon-sm"
-                              variant="ghost"
-                              aria-label={`Edit ${tuition.title}`}
-                              disabled={isDeleting}
-                              onClick={() => openEditDrawer(tuition)}
-                            >
-                              <SquarePen className="size-4 text-muted-foreground" />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon-sm"
-                              variant="ghost"
-                              aria-label={`Delete ${tuition.title}`}
-                              disabled={isToggling || isDeleting}
-                              onClick={() => setConfirmDeleteId(tuition.id)}
-                              className="hover:bg-destructive/10 hover:text-destructive"
-                            >
-                              <Trash2 className="size-4 text-muted-foreground" />
-                            </Button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                            />
+                            {approvalBadge.label}
+                          </span>
+                        </td>
+
+                        <td className="px-2.5 py-3.5 whitespace-nowrap xl:px-3.5">
+                          <button
+                            type="button"
+                            disabled={isToggling || isDeleting}
+                            onClick={() => handleToggleActive(tuition)}
+                            title={
+                              active
+                                ? "Click to mark Closed"
+                                : "Click to mark Active"
+                            }
+                            className={cn(
+                              "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                              active
+                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                                : "border-border bg-muted/60 text-muted-foreground hover:bg-muted"
+                            )}
+                          >
+                            {isToggling ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <Power className="size-3" />
+                            )}
+                            {active ? "Active" : "Closed"}
+                          </button>
+                        </td>
+
+                        <td className="py-3.5 pr-4 pl-2 text-right whitespace-nowrap xl:pr-5">
+                          {isConfirmingDelete ? (
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="destructive"
+                                disabled={isDeleting}
+                                onClick={() => handleDelete(tuition.id)}
+                              >
+                                {isDeleting ? (
+                                  <Loader2 className="size-3 animate-spin" />
+                                ) : (
+                                  "Confirm"
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="ghost"
+                                disabled={isDeleting}
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center justify-end gap-0.5">
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={`View ${tuition.title}`}
+                                onClick={() => setViewingTuition(tuition)}
+                              >
+                                <Eye className="size-4 text-muted-foreground" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={`Edit ${tuition.title}`}
+                                disabled={isDeleting}
+                                onClick={() => openEditDrawer(tuition)}
+                              >
+                                <SquarePen className="size-4 text-muted-foreground" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={`Delete ${tuition.title}`}
+                                disabled={isToggling || isDeleting}
+                                onClick={() => setConfirmDeleteId(tuition.id)}
+                                className="hover:bg-destructive/10 hover:text-destructive"
+                              >
+                                <Trash2 className="size-4 text-muted-foreground" />
+                              </Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
         </>
       )}
 
@@ -986,8 +1076,8 @@ export default function MyTuitionsPage() {
                       viewingTuition.monthlyFee ?? viewingTuition.salary
                     ) === "number"
                       ? `৳${(
-                          viewingTuition.monthlyFee ?? viewingTuition.salary
-                        )?.toLocaleString()}/mo`
+                        viewingTuition.monthlyFee ?? viewingTuition.salary
+                      )?.toLocaleString()}/mo`
                       : "Negotiable"}
                   </p>
                 </div>
