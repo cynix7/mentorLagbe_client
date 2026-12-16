@@ -41,8 +41,8 @@ import { cn } from "@/lib/utils"
 const PUBLIC_NAV_ITEMS = [
   { label: "Home", href: "/", icon: Home },
   { label: "Browse Tuitions", href: "/tuitions", icon: BookOpen },
-  { label: "Pricing / Pro Plans", href: "/pricing", icon: CreditCard },
-  { label: "How It Works / About", href: "/about", icon: Info },
+  { label: "Pricing", href: "/pricing", icon: CreditCard },
+  { label: "About", href: "/about", icon: Info },
 ] as const
 
 
