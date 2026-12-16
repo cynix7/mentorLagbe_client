@@ -1,8 +1,6 @@
 import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
-import { Footer } from "@/components/footer"
-import { Navbar } from "@/components/navbar"
 import { cn } from "@/lib/utils"
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" })
@@ -28,11 +26,7 @@ export default function RootLayout({
         geist.variable
       )}
     >
-      <body className="flex min-h-svh flex-col">
-        <Navbar />
-        <main className="flex flex-1 flex-col">{children}</main>
-        <Footer />
-      </body>
+      <body className="flex min-h-svh flex-col">{children}</body>
     </html>
   )
 }

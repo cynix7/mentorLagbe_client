@@ -62,6 +62,13 @@ export function Navbar() {
 
   const sessionUser = session?.user
   const avatarSrc = session?.user?.image || undefined
+  const dashboardHref = `/dashboard/${sessionUser?.role ?? "student"}`
+  const navItems = sessionUser
+    ? [
+        ...PUBLIC_NAV_ITEMS,
+        { label: "Dashboard", href: dashboardHref, icon: LayoutDashboard },
+      ]
+    : PUBLIC_NAV_ITEMS
 
   async function handleSignOut() {
     if (isSigningOut) return
@@ -101,7 +108,7 @@ export function Navbar() {
           aria-label="Primary navigation"
           className="hidden items-center gap-1 lg:flex"
         >
-          {PUBLIC_NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = isActiveRoute(pathname, item.href)
             return (
               <Link
@@ -164,7 +171,7 @@ export function Navbar() {
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem render={<Link href="/dashboard" />}>
+                <DropdownMenuItem render={<Link href={dashboardHref} />}>
                   <LayoutDashboard />
                   Dashboard
                 </DropdownMenuItem>
@@ -242,7 +249,7 @@ export function Navbar() {
                   aria-label="Mobile navigation"
                   className="flex flex-col gap-1"
                 >
-                  {PUBLIC_NAV_ITEMS.map((item) => {
+                  {navItems.map((item) => {
                     const Icon = item.icon
                     const active = isActiveRoute(pathname, item.href)
                     return (
@@ -295,7 +302,7 @@ export function Navbar() {
 
                       <div className="flex flex-col gap-1">
                         <Link
-                          href="/dashboard"
+                          href={dashboardHref}
                           onClick={() => setMobileOpen(false)}
                           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/70"
                         >
