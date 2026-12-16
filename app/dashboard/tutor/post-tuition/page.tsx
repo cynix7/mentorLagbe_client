@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label"
 import { authClient } from "@/lib/auth-client"
 import type { TuitionMode } from "@/lib/tuitions"
 import { cn } from "@/lib/utils"
+import { postTuition } from "@/lib/actions/tuitions"
 
 const TUITION_MODES: TuitionMode[] = [
   "Online",
@@ -27,7 +28,7 @@ const TUITION_MODES: TuitionMode[] = [
   "Group Batch",
 ]
 
-interface FormValues {
+export interface FormValues {
   title: string
   subject: string
   classLevel: string
@@ -161,13 +162,7 @@ export default function PostTuitionPage() {
         tutorEmail: session?.user?.email,
       }
 
-      const response = await fetch("/api/tuitions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      })
+      const response= await postTuition(payload);
 
       const data = (await response.json().catch(() => ({}))) as {
         message?: string
