@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # mentor-lagbe-client
 
-Next.js 16 App Router app (React 19, TypeScript, Tailwind v4, shadcn/ui, Better Auth + MongoDB).
+Next.js 16 App Router frontend (React 19, TypeScript, Tailwind v4, shadcn/ui, Better Auth + MongoDB).
 There is no test suite or CI yet.
 
 ## Commands
@@ -24,16 +24,38 @@ Uses npm (`package-lock.json`). Node 22+ is required by the `cn` package.
 - `npm run format` — Prettier, but only `**/*.{ts,tsx}`; for targeted or non-TS files use `npx prettier --write <paths>`
 
 No test runner exists; use `npm run lint` and `npm run typecheck` as the baseline checks.
+Known pre-existing failures (not yours to fix unless asked): `hooks/use-mobile.ts` fails
+`react-hooks/set-state-in-effect`; `lib/actions/applications.ts` and
+`components/tuitions/apply-tuition-button.tsx` have TS errors from in-progress work.
 Run `npm run build` after changing routes or `next.config.ts`.
+
+## Architecture
+
+- This repo is only the **frontend**. All data fetching goes to a separate backend API
+  at `NEXT_PUBLIC_BASE_URL` (falls back to `http://localhost:5000`) — see `lib/api/tuitions.ts`
+  (reads) and `lib/actions/*.ts` (writes, plain `fetch` calls, not React server actions).
+  No backend running ⇒ tuitions pages fail.
+- Route groups: `app/(main)/` holds the public pages and its layout mounts `Navbar` + `Footer`;
+  `app/(auth)/` holds sign-in/sign-up (no navbar); `app/dashboard/` has its own
+  `SidebarProvider` layout (also no navbar), with per-role pages at
+  `dashboard/{student,tutor,admin}`. The Navbar builds the dashboard link as
+  `/dashboard/${user.role}`.
+- There is no `middleware.ts`/`proxy.ts`.
 
 ## Auth
 
 - `lib/auth.ts` is the server-only Better Auth config (Mongo adapter). Do not replace it with demo/mock auth.
-- `lib/auth-client.ts` is the browser client and infers the `role` field from the server config.
-- Server components use `getSessionUser()` from `lib/session.ts`; client components use `authClient.useSession()`.
+- `lib/auth-client.ts` is the browser client; it uses `inferAdditionalFields` so `user.role`
+  (declared via `additionalFields` in `lib/auth.ts`) is visible on session users.
+- All session reads today are client-side via `authClient.useSession()`. There is **no**
+  `lib/session.ts` / `getSessionUser()` helper — if you need server-side session, use
+  `auth.api.getSession({ headers: await headers() })` and add the helper yourself.
 - Sign-in/sign-up UI is in `components/auth-form.tsx`; the API handler is `app/api/auth/[...all]/route.ts`.
-- Requires MongoDB at `mongodb://localhost:27017` plus `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; Google login also needs `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
-- Roles are `student` / `tutor` / `admin` on `user.role`; shared role types and helpers live in `lib/user.ts`.
+- `.env` (git-ignored) needs `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `BETTER_AUTH_DB_URL`
+  (Mongo connection string, db `mentorlagbedb`), `NEXT_PUBLIC_BASE_URL`; Google login also
+  reads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+- Roles are `student` / `tutor` / `admin` on `user.role`. There is no shared `lib/user.ts` —
+  the `Role` type is re-declared inline where needed (e.g. `app/components/DashboardSidebar.tsx`).
 
 ## UI stack gotchas
 
@@ -42,7 +64,8 @@ Run `npm run build` after changing routes or `next.config.ts`.
 - `cn` comes from the `cn` npm package. `lib/utils.ts` only re-exports it and must stay because `components.json` aliases `@/lib/utils`.
 - `@/*` maps to the repo root — there is no `src/`. Routes in `app/`, shared components in `components/`, hooks in `hooks/`, helpers in `lib/`.
 - Tailwind v4 is CSS-first: no `tailwind.config.*`. Theme tokens live in `app/globals.css` (`@theme inline`, `:root`, `.dark`). Prefer semantic utilities such as `bg-background` and `text-muted-foreground`.
-- Dark mode is class-based via `components/theme-provider.tsx` (`next-themes`) and includes a global `d` hotkey; keep `suppressHydrationWarning` on `<html>`.
+- Dark mode is class-based (`.dark` in `globals.css`) but **no ThemeProvider is mounted** —
+  `next-themes` is only imported by `components/ui/sonner.tsx`. Don't assume a `d` hotkey exists.
 
 ## Conventions
 

@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -41,10 +42,19 @@ import { cn } from "@/lib/utils"
 const PUBLIC_NAV_ITEMS = [
   { label: "Home", href: "/", icon: Home },
   { label: "Browse Tuitions", href: "/tuitions", icon: BookOpen },
-  { label: "Pricing", href: "/pricing", icon: CreditCard },
-  { label: "About", href: "/about", icon: Info },
+  { label: "Pricing / Pro Plans", href: "/pricing", icon: CreditCard },
+  { label: "How It Works / About", href: "/about", icon: Info },
 ] as const
 
+const ROLE_BADGES = {
+  student: "Student",
+  tutor: "Tutor",
+  admin: "Admin",
+} as const
+
+function roleBadge(role?: string) {
+  return ROLE_BADGES[role as keyof typeof ROLE_BADGES] ?? "Student"
+}
 
 function isActiveRoute(pathname: string, href: string) {
   if (href === "/") {
@@ -106,7 +116,7 @@ export function Navbar() {
 
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-1 lg:flex"
+          className="hidden items-center gap-1 xl:flex"
         >
           {navItems.map((item) => {
             const active = isActiveRoute(pathname, item.href)
@@ -128,7 +138,7 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="hidden items-center gap-2.5 lg:flex">
+        <div className="hidden items-center gap-2.5 xl:flex">
           {isPending ? (
             <div
               aria-hidden="true"
@@ -146,13 +156,14 @@ export function Navbar() {
               >
                 <Avatar size="sm">
                   <AvatarImage src={avatarSrc} alt={sessionUser.name} />
-                  <AvatarFallback>
-                    {sessionUser.name}
-                  </AvatarFallback>
+                  <AvatarFallback>{sessionUser.name}</AvatarFallback>
                 </Avatar>
                 <span className="max-w-32 truncate text-sm font-medium text-foreground">
                   {sessionUser.name}
                 </span>
+                <Badge variant="secondary" className="shrink-0">
+                  {roleBadge(sessionUser.role)}
+                </Badge>
 
                 <ChevronDown className="size-4 text-muted-foreground" />
               </DropdownMenuTrigger>
@@ -163,7 +174,9 @@ export function Navbar() {
                       <span className="truncate text-sm font-semibold text-foreground">
                         {sessionUser.name}
                       </span>
-
+                      <Badge variant="secondary" className="shrink-0">
+                        {roleBadge(sessionUser.role)}
+                      </Badge>
                     </div>
                     <span className="truncate text-xs font-normal text-muted-foreground">
                       {sessionUser.email}
@@ -211,7 +224,7 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center lg:hidden">
+        <div className="flex items-center xl:hidden">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger
               render={
@@ -283,16 +296,16 @@ export function Navbar() {
                       <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-muted/40 p-3">
                         <Avatar size="lg">
                           <AvatarImage src={avatarSrc} alt={sessionUser.name} />
-                          <AvatarFallback>
-                            {sessionUser.name}
-                          </AvatarFallback>
+                          <AvatarFallback>{sessionUser.name}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <p className="truncate text-sm font-semibold text-foreground">
                               {sessionUser.name}
                             </p>
-
+                            <Badge variant="secondary" className="shrink-0">
+                              {roleBadge(sessionUser.role)}
+                            </Badge>
                           </div>
                           <p className="truncate text-xs text-muted-foreground">
                             {sessionUser.email}

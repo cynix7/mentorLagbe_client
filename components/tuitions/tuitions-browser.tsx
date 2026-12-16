@@ -34,24 +34,13 @@ const TUITION_MODES: TuitionMode[] = [
   "Group Batch",
 ]
 
-interface RawTuition extends Partial<TuitionItem> {
-  _id?: string | { $oid?: string }
-  activeStatus?: "active" | "closed" | boolean
-}
-
-type TuitionsInput =
-  | RawTuition[]
-  | { tuitions?: RawTuition[]; data?: RawTuition[] }
-  | null
-  | undefined
-
 interface BrowserTuition extends TuitionItem {
   _id?: string
   activeStatus?: "active" | "closed" | boolean
 }
 
 interface TuitionsBrowserProps {
-  tuitions?: TuitionsInput
+  tuitions?: BrowserTuition[]
   initialQuery?: string
 }
 
@@ -61,61 +50,11 @@ function isTuitionActive(tuition: BrowserTuition): boolean {
   }
   if (typeof tuition.activeStatus === "boolean") return tuition.activeStatus
   if (typeof tuition.isActive === "boolean") return tuition.isActive
-  if (typeof tuition.status === "string") {
-    return tuition.status.toLowerCase() === "active"
-  }
-  return false
-}
-
-function normalizeTuition(item: RawTuition, index: number): BrowserTuition {
-  const oid =
-    item._id && typeof item._id === "object" && "$oid" in item._id
-      ? item._id.$oid
-      : undefined
-  const id =
-    (typeof item._id === "string" && item._id.trim()) ||
-    oid ||
-    (typeof item.id === "string" && item.id.trim()) ||
-    `tuition-${index}`
-
-  return {
-    ...(item as BrowserTuition),
-    _id: typeof item._id === "string" ? item._id : oid,
-    id,
-    title: item.title ?? "",
-    subject: item.subject ?? "",
-    classLevel: item.classLevel ?? "",
-    mode: item.mode ?? "Home Tuition",
-  }
-}
-
-function extractRawTuitions(input: TuitionsInput): RawTuition[] {
-  if (Array.isArray(input)) return input
-  if (input && typeof input === "object") {
-    if (Array.isArray(input.tuitions)) return input.tuitions
-    if (Array.isArray(input.data)) return input.data
-  }
-  return []
-}
-
-function buildTuitionsUrl(filters: {
-  search: string
-  subject: string
-  classLevel: string
-  mode: string
-}) {
-  const params = new URLSearchParams()
-  const trimmedSearch = filters.search.trim()
-  if (trimmedSearch) params.set("search", trimmedSearch)
-  if (filters.subject !== "All") params.set("subject", filters.subject)
-  if (filters.classLevel !== "All") params.set("classLevel", filters.classLevel)
-  if (filters.mode !== "All") params.set("mode", filters.mode)
-  const qs = params.toString()
-  return qs ? `/tuitions?${qs}` : "/tuitions"
+  return tuition.status?.toLowerCase() === "active"
 }
 
 export function TuitionsBrowser({
-  tuitions,
+  tuitions = [],
   initialQuery = "",
 }: TuitionsBrowserProps) {
   const router = useRouter()
@@ -127,9 +66,7 @@ export function TuitionsBrowser({
 
   useEffect(() => {
     return () => {
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current)
-      }
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
     }
   }, [])
 
@@ -140,14 +77,28 @@ export function TuitionsBrowser({
       classLevel: string
       mode: string
     }) => {
-      router.replace(buildTuitionsUrl(next), { scroll: false })
+      const params = new URLSearchParams()
+      if (next.search.trim()) params.set("search", next.search.trim())
+      if (next.subject !== "All") params.set("subject", next.subject)
+      if (next.classLevel !== "All") params.set("classLevel", next.classLevel)
+      if (next.mode !== "All") params.set("mode", next.mode)
+      const qs = params.toString()
+      router.replace(qs ? `/tuitions?${qs}` : "/tuitions", { scroll: false })
     },
     [router]
   )
 
   const allApprovedActive = useMemo(() => {
-    return extractRawTuitions(tuitions)
-      .map(normalizeTuition)
+    const list = Array.isArray(tuitions) ? tuitions : []
+    return list
+      .map((item, index) => ({
+        ...item,
+        id: item._id || item.id || `tuition-${index}`,
+        title: item.title ?? "",
+        subject: item.subject ?? "",
+        classLevel: item.classLevel ?? "",
+        mode: item.mode ?? ("Home Tuition" as TuitionMode),
+      }))
       .filter(
         (item) => item.approvalStatus === "approved" && isTuitionActive(item)
       )
@@ -159,76 +110,13 @@ export function TuitionsBrowser({
     selectedClassLevel !== "All" ||
     selectedMode !== "All"
 
-  const handleSearchChange = useCallback(
-    (value: string) => {
-      setSearchQuery(value)
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current)
-      }
-      searchTimeoutRef.current = setTimeout(() => {
-        syncUrl({
-          search: value,
-          subject: selectedSubject,
-          classLevel: selectedClassLevel,
-          mode: selectedMode,
-        })
-      }, 300)
-    },
-    [selectedClassLevel, selectedMode, selectedSubject, syncUrl]
-  )
-
-  const handleSubjectChange = useCallback(
-    (value: string) => {
-      setSelectedSubject(value)
-      syncUrl({
-        search: searchQuery,
-        subject: value,
-        classLevel: selectedClassLevel,
-        mode: selectedMode,
-      })
-    },
-    [searchQuery, selectedClassLevel, selectedMode, syncUrl]
-  )
-
-  const handleClassLevelChange = useCallback(
-    (value: string) => {
-      setSelectedClassLevel(value)
-      syncUrl({
-        search: searchQuery,
-        subject: selectedSubject,
-        classLevel: value,
-        mode: selectedMode,
-      })
-    },
-    [searchQuery, selectedMode, selectedSubject, syncUrl]
-  )
-
-  const handleModeChange = useCallback(
-    (value: string) => {
-      setSelectedMode(value)
-      syncUrl({
-        search: searchQuery,
-        subject: selectedSubject,
-        classLevel: selectedClassLevel,
-        mode: value,
-      })
-    },
-    [searchQuery, selectedClassLevel, selectedSubject, syncUrl]
-  )
-
   const resetFilters = useCallback(() => {
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current)
-    }
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
     setSearchQuery("")
     setSelectedSubject("All")
     setSelectedClassLevel("All")
     setSelectedMode("All")
     router.replace("/tuitions", { scroll: false })
-  }, [router])
-
-  const handleRetry = useCallback(() => {
-    router.refresh()
   }, [router])
 
   const subjectOptions = useMemo(() => {
@@ -250,22 +138,18 @@ export function TuitionsBrowser({
   }, [allApprovedActive, selectedClassLevel])
 
   const filteredTuitions = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase()
+    const q = searchQuery.trim().toLowerCase()
     return allApprovedActive.filter((item) => {
       const matchesSearch =
-        !normalizedQuery ||
-        item.title.toLowerCase().includes(normalizedQuery) ||
-        item.subject.toLowerCase().includes(normalizedQuery)
-
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.subject.toLowerCase().includes(q)
       const matchesSubject =
         selectedSubject === "All" || item.subject === selectedSubject
-
-      const matchesClassLevel =
+      const matchesClass =
         selectedClassLevel === "All" || item.classLevel === selectedClassLevel
-
       const matchesMode = selectedMode === "All" || item.mode === selectedMode
-
-      return matchesSearch && matchesSubject && matchesClassLevel && matchesMode
+      return matchesSearch && matchesSubject && matchesClass && matchesMode
     })
   }, [
     allApprovedActive,
@@ -316,7 +200,20 @@ export function TuitionsBrowser({
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={searchQuery}
-              onChange={(event) => handleSearchChange(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value
+                setSearchQuery(value)
+                if (searchTimeoutRef.current)
+                  clearTimeout(searchTimeoutRef.current)
+                searchTimeoutRef.current = setTimeout(() => {
+                  syncUrl({
+                    search: value,
+                    subject: selectedSubject,
+                    classLevel: selectedClassLevel,
+                    mode: selectedMode,
+                  })
+                }, 300)
+              }}
               placeholder="Search by title or subject..."
               aria-label="Search tuitions by title or subject"
               className="h-10 rounded-xl pl-9"
@@ -326,7 +223,16 @@ export function TuitionsBrowser({
           <select
             aria-label="Filter by subject"
             value={selectedSubject}
-            onChange={(event) => handleSubjectChange(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value
+              setSelectedSubject(value)
+              syncUrl({
+                search: searchQuery,
+                subject: value,
+                classLevel: selectedClassLevel,
+                mode: selectedMode,
+              })
+            }}
             className="h-10 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 lg:col-span-2"
           >
             <option value="All">All Subjects</option>
@@ -340,7 +246,16 @@ export function TuitionsBrowser({
           <select
             aria-label="Filter by class level"
             value={selectedClassLevel}
-            onChange={(event) => handleClassLevelChange(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value
+              setSelectedClassLevel(value)
+              syncUrl({
+                search: searchQuery,
+                subject: selectedSubject,
+                classLevel: value,
+                mode: selectedMode,
+              })
+            }}
             className="h-10 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 lg:col-span-3"
           >
             <option value="All">All Class Levels</option>
@@ -354,7 +269,16 @@ export function TuitionsBrowser({
           <select
             aria-label="Filter by mode"
             value={selectedMode}
-            onChange={(event) => handleModeChange(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value
+              setSelectedMode(value)
+              syncUrl({
+                search: searchQuery,
+                subject: selectedSubject,
+                classLevel: selectedClassLevel,
+                mode: value,
+              })
+            }}
             className="h-10 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 lg:col-span-2"
           >
             <option value="All">All Modes</option>
@@ -413,7 +337,11 @@ export function TuitionsBrowser({
                   Clear Filters
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={handleRetry}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.refresh()}
+              >
                 <RefreshCw className="size-4" />
                 Refresh
               </Button>

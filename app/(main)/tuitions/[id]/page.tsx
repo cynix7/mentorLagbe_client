@@ -1,15 +1,11 @@
-import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
   ArrowLeft,
-  ArrowRight,
   BadgeCheck,
   BookOpen,
-  CalendarClock,
   CalendarDays,
   CheckCircle2,
-  Clock,
   Globe,
   GraduationCap,
   ImageIcon,
@@ -17,51 +13,29 @@ import {
   MapPin,
   Monitor,
   ShieldCheck,
-  UserCheck,
-  Users,
 } from "lucide-react"
 
+import {
+  ApplyTuitionButton,
+  type TuitionDetails,
+} from "@/components/tuitions/apply-tuition-button"
 import { TUITION_MODE_BADGE_STYLES } from "@/components/tuitions/tuition-card"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { getTuitionById, type ApiTuition } from "@/lib/api/tuitions"
+import { getTuitionById } from "@/lib/api/tuitions"
 import type { TuitionMode } from "@/lib/tuitions"
 import { cn } from "@/lib/utils"
 
-interface TuitionDetailsPageProps {
-  params: Promise<{ id: string }>
-}
-
 const isHttpUrl = (value = "") => /^https?:\/\/.+/i.test(value.trim())
 
-function isTuitionActive(tuition: ApiTuition): boolean {
+function isTuitionActive(tuition: TuitionDetails): boolean {
   if (typeof tuition.activeStatus === "string") {
     return tuition.activeStatus.toLowerCase() === "active"
   }
   if (typeof tuition.activeStatus === "boolean") return tuition.activeStatus
   if (typeof tuition.isActive === "boolean") return tuition.isActive
-  if (typeof tuition.status === "string") {
-    return tuition.status.toLowerCase() === "active"
-  }
-  return false
-}
-
-function formatMonthlyFee(tuition: ApiTuition): string {
-  if (tuition.salaryLabel) return tuition.salaryLabel
-  const fee = tuition.monthlyFee ?? tuition.salary
-  return typeof fee === "number" ? `৳${fee.toLocaleString()}` : "Negotiable"
-}
-
-function formatSchedule(tuition: ApiTuition): string {
-  const parts: string[] = []
-  if (typeof tuition.daysPerWeek === "number") {
-    parts.push(`${tuition.daysPerWeek} days / week`)
-  }
-  if (tuition.schedule) {
-    parts.push(tuition.schedule)
-  }
-  return parts.length > 0 ? parts.join(" · ") : "Flexible / By discussion"
+  return tuition.status?.toLowerCase() === "active"
 }
 
 function getInitials(name: string): string {
@@ -75,31 +49,13 @@ function getInitials(name: string): string {
   )
 }
 
-export async function generateMetadata({
-  params,
-}: TuitionDetailsPageProps): Promise<Metadata> {
-  const { id } = await params
-  const tuition = await getTuitionById(id)
-
-  if (!tuition) {
-    return {
-      title: "Tuition Not Found | MentorLagbe",
-    }
-  }
-
-  return {
-    title: `${tuition.title || "Tuition Details"} | MentorLagbe`,
-    description:
-      tuition.description?.slice(0, 155) ||
-      `${tuition.subject ?? "Subject"} tuition for ${tuition.classLevel ?? "students"} on MentorLagbe.`,
-  }
-}
-
 export default async function TuitionDetailsPage({
   params,
-}: TuitionDetailsPageProps) {
+}: {
+  params: Promise<{ id: string }>
+}) {
   const { id } = await params
-  const tuition = await getTuitionById(id)
+  const tuition = (await getTuitionById(id)) as TuitionDetails | null
 
   if (!tuition) {
     notFound()
@@ -109,14 +65,15 @@ export default async function TuitionDetailsPage({
   const modeStyle =
     TUITION_MODE_BADGE_STYLES[mode] ?? TUITION_MODE_BADGE_STYLES.Offline
   const active = isTuitionActive(tuition)
-  const isApproved = tuition.approvalStatus === "approved"
-  const tutorName =
-    tuition.tutorName || tuition.preferredTutor || "Verified Tutor"
-  const tutorAvatar = tuition.tutorImage || tuition.tutorAvatar
-  const monthlyFee = formatMonthlyFee(tuition)
-  const scheduleText = formatSchedule(tuition)
+  const tutorName = tuition.tutorName || "Verified Tutor"
+  const fee = tuition.monthlyFee ?? tuition.salary
+  const monthlyFee =
+    typeof fee === "number" ? `৳${fee.toLocaleString()}` : "Negotiable"
+  const scheduleText =
+    typeof tuition.daysPerWeek === "number"
+      ? `${tuition.daysPerWeek} days / week`
+      : tuition.schedule || "Flexible / By discussion"
   const locationText = tuition.location || mode
-  const hasBanner = isHttpUrl(tuition.bannerImage)
   const isOnline = mode === "Online"
 
   return (
@@ -143,7 +100,7 @@ export default async function TuitionDetailsPage({
               {mode}
             </Badge>
 
-            {isApproved && (
+            {tuition.approvalStatus === "approved" && (
               <Badge
                 variant="outline"
                 className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
@@ -165,42 +122,11 @@ export default async function TuitionDetailsPage({
               <CheckCircle2 className="size-3" />
               {active ? "Active" : "Closed"}
             </Badge>
-
-            {tuition.tuitionCode && (
-              <Badge variant="secondary" className="font-mono text-xs">
-                {tuition.tuitionCode}
-              </Badge>
-            )}
           </div>
 
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-foreground sm:text-4xl">
             {tuition.title || "Tuition Details"}
           </h1>
-
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <BookOpen className="size-4 text-primary" />
-              {tuition.subject || "General"}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <GraduationCap className="size-4 text-primary" />
-              {tuition.classLevel || "All Levels"}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              {isOnline ? (
-                <Globe className="size-4 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <MapPin className="size-4 text-amber-600 dark:text-amber-400" />
-              )}
-              {locationText}
-            </span>
-            {tuition.postedAgo && (
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="size-4 text-muted-foreground" />
-                {tuition.postedAgo}
-              </span>
-            )}
-          </div>
         </div>
       </section>
 
@@ -208,7 +134,7 @@ export default async function TuitionDetailsPage({
         <div className="grid gap-8 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             <div className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-sm">
-              {hasBanner ? (
+              {isHttpUrl(tuition.bannerImage) ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={tuition.bannerImage}
@@ -252,11 +178,7 @@ export default async function TuitionDetailsPage({
                   Schedule
                 </p>
                 <p className="mt-1 flex items-center gap-2 text-base font-semibold text-foreground">
-                  {typeof tuition.daysPerWeek === "number" ? (
-                    <CalendarDays className="size-4 shrink-0 text-primary" />
-                  ) : (
-                    <CalendarClock className="size-4 shrink-0 text-primary" />
-                  )}
+                  <CalendarDays className="size-4 shrink-0 text-primary" />
                   {scheduleText}
                 </p>
               </div>
@@ -298,54 +220,13 @@ export default async function TuitionDetailsPage({
                 <span className="font-mono text-3xl font-extrabold text-primary">
                   {monthlyFee}
                 </span>
-                {monthlyFee !== "Negotiable" && !monthlyFee.includes("/mo") && (
+                {monthlyFee !== "Negotiable" && (
                   <span className="text-sm text-muted-foreground">/month</span>
                 )}
               </div>
 
-              <div className="mt-4 space-y-2 border-t border-border/70 pt-4 text-sm text-muted-foreground">
-                <div className="flex items-center justify-between gap-2">
-                  <span>Mode</span>
-                  <span className="font-medium text-foreground">{mode}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span>Schedule</span>
-                  <span className="font-medium text-foreground">
-                    {scheduleText}
-                  </span>
-                </div>
-                {typeof tuition.applicantsCount === "number" && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Users className="size-3.5 text-primary" />
-                      Applicants
-                    </span>
-                    <span className="font-medium text-foreground">
-                      {tuition.applicantsCount} applied
-                    </span>
-                  </div>
-                )}
-                {tuition.studentGender && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span>Student Preference</span>
-                    <span className="font-medium text-foreground">
-                      {tuition.studentGender}
-                    </span>
-                  </div>
-                )}
-              </div>
-
               <div className="mt-6 space-y-2.5">
-                <Button
-                  size="lg"
-                  nativeButton={false}
-                  disabled={!active}
-                  className="w-full gap-2 rounded-xl"
-                  render={<Link href="/sign-up" />}
-                >
-                  {active ? "Apply for This Tuition" : "Tuition Closed"}
-                  {active && <ArrowRight className="size-4" />}
-                </Button>
+                <ApplyTuitionButton active={active} tuition={tuition} />
                 <Button
                   variant="outline"
                   nativeButton={false}
@@ -364,9 +245,6 @@ export default async function TuitionDetailsPage({
 
               <div className="mt-4 flex items-center gap-3.5">
                 <Avatar size="lg">
-                  {isHttpUrl(tutorAvatar) && (
-                    <AvatarImage src={tutorAvatar} alt={tutorName} />
-                  )}
                   <AvatarFallback className="bg-primary/10 font-semibold text-primary">
                     {getInitials(tutorName)}
                   </AvatarFallback>
@@ -382,19 +260,12 @@ export default async function TuitionDetailsPage({
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {tuition.tutorQualification || "Verified MentorLagbe Tutor"}
+                    Verified MentorLagbe Tutor
                   </p>
                 </div>
               </div>
 
               <div className="mt-4 space-y-2.5 border-t border-border/70 pt-4 text-sm text-muted-foreground">
-                <p className="flex items-start gap-2">
-                  <UserCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span>
-                    {tuition.tutorBio ||
-                      `Teaching ${tuition.subject || "core subjects"} (${tuition.classLevel || "all levels"}) via ${mode}.`}
-                  </span>
-                </p>
                 {tuition.tutorEmail && (
                   <p className="flex items-center gap-2 truncate">
                     <Mail className="size-4 shrink-0 text-primary" />

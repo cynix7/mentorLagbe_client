@@ -1,0 +1,39 @@
+export type ApplicationStatus = "Pending" | "Accepted" | "Rejected";
+
+export interface TuitionApplication {
+  tuitionId: string;
+  title: string;
+  tutorName: string;
+  tutorEmail: string;
+  monthlyFee: number;
+
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+
+  phone: string;
+  preferredSchedule: string;
+  learningNote: string;
+
+  appliedDate: string;
+  status: ApplicationStatus;
+}
+
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
+
+export async function applyForTuition(data: TuitionApplication) {
+    try {
+        const response = await fetch(`${BASE_URL}/applications`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(data)
+        });
+        const result = await response.json();
+        return result;
+    } catch (error) {
+        console.error("Error applying for tuition:", error);
+        throw error;
+    }
+}
