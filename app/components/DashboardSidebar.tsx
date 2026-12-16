@@ -1,3 +1,17 @@
+"use client"
+
+import Link from "next/link"
+import {
+  BookOpen,
+  ClipboardCheck,
+  CreditCard,
+  FileText,
+  LayoutDashboard,
+  PlusCircle,
+  User,
+  Users,
+  type LucideIcon,
+} from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -9,33 +23,116 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { authClient } from "@/lib/auth-client"
-import { Plus } from "lucide-react"
 
-const menuItemsbyrole = {
-  admin: [
-    
-  ],
+type Role = "admin" | "student" | "tutor"
+
+interface MenuItem {
+  id: string
+  name: string
+  url: string
+  icon: LucideIcon
+}
+
+const menuItemsbyrole: Record<Role, MenuItem[]> = {
   student: [
+    {
+      id: "student-overview",
+      name: "Overview",
+      url: "/dashboard/student",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "student-applications",
+      name: "My Applications",
+      url: "/dashboard/student/my-applications",
+      icon: FileText,
+    },
+    {
+      id: "student-profile",
+      name: "Profile",
+      url: "/dashboard/profile",
+      icon: User,
+    },
   ],
   tutor: [
+    {
+      id: "tutor-overview",
+      name: "Overview",
+      url: "/dashboard/tutor",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "tutor-post-tuition",
+      name: "Post a Tuition",
+      url: "/dashboard/tutor/post-tuition",
+      icon: PlusCircle,
+    },
+    {
+      id: "tutor-my-tuitions",
+      name: "My Tuitions",
+      url: "/dashboard/tutor/my-tuitions",
+      icon: BookOpen,
+    },
+    {
+      id: "tutor-applicants",
+      name: "Manage Applicants",
+      url: "/dashboard/tutor/applicants",
+      icon: Users,
+    },
+    {
+      id: "tutor-profile",
+      name: "Profile",
+      url: "/dashboard/profile",
+      icon: User,
+    },
+  ],
+  admin: [
+    {
+      id: "admin-overview",
+      name: "Overview",
+      url: "/dashboard/admin",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "admin-users",
+      name: "User Management",
+      url: "/dashboard/admin/users",
+      icon: Users,
+    },
+    {
+      id: "admin-tuitions",
+      name: "Tuition Approvals",
+      url: "/dashboard/admin/tuitions",
+      icon: ClipboardCheck,
+    },
+    {
+      id: "admin-transactions",
+      name: "Transactions",
+      url: "/dashboard/admin/transactions",
+      icon: CreditCard,
+    },
+    {
+      id: "admin-profile",
+      name: "Profile",
+      url: "/dashboard/profile",
+      icon: User,
+    },
   ],
 }
 
 export function DashboardSidebar() {
+  const { data: session } = authClient.useSession()
+  const role: Role = session?.user?.role ?? "student"
 
-  const{data:session,isPending} = authClient.useSession();
-  const role = session?.user?.role || "student";
   return (
     <Sidebar>
       <SidebarHeader />
       <SidebarContent>
-        <SidebarGroup />
-        <SidebarGroup />
         <SidebarGroup>
           <SidebarMenu>
             {menuItemsbyrole[role].map((item) => (
               <SidebarMenuItem key={item.id}>
-                <SidebarMenuButton render={<a href={item.url} />}>
+                <SidebarMenuButton render={<Link href={item.url} />}>
                   <item.icon />
                   <span>{item.name}</span>
                 </SidebarMenuButton>
