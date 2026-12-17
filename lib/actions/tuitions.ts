@@ -34,13 +34,29 @@ async function parseActionResponse(
   if (!response.ok) {
     throw new Error(
       data?.message ||
-      data?.error ||
-      text ||
-      `${fallbackMessage} (status ${response.status}).`
+        data?.error ||
+        text ||
+        `${fallbackMessage} (status ${response.status}).`
     )
   }
 
   return data ?? { ok: true }
+}
+
+export const getTuitionsCount = async (query: string = "") => {
+  try {
+    const url = query
+      ? `${BASE_URL}/tuitions/count?${query}`
+      : `${BASE_URL}/tuitions/count`
+    const response = await fetch(url, { cache: "no-store" })
+    if (!response.ok) {
+      throw new Error("Failed to fetch tuitions count.")
+    }
+    return await response.json()
+  } catch (error) {
+    console.error("Error fetching tuitions count:", error)
+    throw error
+  }
 }
 
 export const postTuition = async (tuitionData: FormValues) => {
@@ -60,7 +76,10 @@ export const postTuition = async (tuitionData: FormValues) => {
   }
 }
 
-export const updateApprovalStatus = async (tuitionId: string, status: "approved" | "rejected") => {
+export const updateApprovalStatus = async (
+  tuitionId: string,
+  status: "approved" | "rejected"
+) => {
   try {
     const response = await fetch(
       `${BASE_URL}/tuitions/${encodeURIComponent(tuitionId)}`,
@@ -71,7 +90,10 @@ export const updateApprovalStatus = async (tuitionId: string, status: "approved"
       }
     )
 
-    return await parseActionResponse(response, "Failed to update tuition status")
+    return await parseActionResponse(
+      response,
+      "Failed to update tuition status"
+    )
   } catch (error) {
     console.error("Error updating tuition status:", error)
     throw error

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import { ArrowRight } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -25,6 +26,7 @@ import {
 
 import type { TuitionApplication } from "@/lib/actions/applications"
 import type { ApplicationStatus } from "@/lib/actions/applications"
+import { getPremiumUserById } from "@/lib/api/user"
 
 const APPLICATION_STATUS_STYLES: Record<ApplicationStatus, string> = {
   Pending:
@@ -71,19 +73,23 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
       router.push(`/sign-in?redirectTo=/tuitions/${tuition._id}`)
       return
     } else if (user.role === "student") {
-      // Free plan limit: 5 applications per month → upgrade to Pro
+      // Plan checks: free users are capped at 5 applications → upgrade to Pro.
+      // If either check fails, still open the sheet instead of dying silently.
+      const premiumResult = await getPremiumUserById(user.id)
+
+      console.log(premiumResult)
       try {
         const response = await getApplicationsCount(
           `applicantEmail=${user.email}`
         )
         const count = response?.count ?? 0
 
-        if (count >= 5) {
+        if (!premiumResult.premium && count >= 5) {
           router.push("/pricing")
           return
         }
       } catch (error) {
-        console.error("Error fetching applications count:", error)
+        console.error("Error checking plan limits:", error)
       }
 
       setOpen(true)
@@ -128,13 +134,16 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
       const result = await applyForTuition(application)
 
       if (result.insertedId) {
+        toast.success("Application submitted successfully!")
         setOpen(false)
         router.refresh()
         router.push("/tuitions")
+      } else {
+        toast.error("Failed to submit your application.")
       }
     } catch (error) {
       console.error(error)
-      alert("Failed to submit your application.")
+      toast.error("Failed to submit your application.")
     }
   }
 

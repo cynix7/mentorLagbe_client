@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -21,7 +21,8 @@ import { Label } from "@/components/ui/label"
 import { authClient } from "@/lib/auth-client"
 import type { TuitionMode } from "@/lib/tuitions"
 import { cn } from "@/lib/utils"
-import { postTuition } from "@/lib/actions/tuitions"
+import { postTuition, getTuitionsCount } from "@/lib/actions/tuitions"
+import { getPremiumUserById } from "@/lib/api/user"
 
 const TUITION_MODES: TuitionMode[] = [
   "Online",
@@ -123,6 +124,34 @@ export default function PostTuitionPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
+
+  // Free plan limit: 2 tuition posts → redirect to pricing, same check as
+  // the student 5-application limit. If a check fails, still allow posting.
+  useEffect(() => {
+    if (!session || session.user.role !== "tutor") return
+
+    let cancelled = false
+    ;(async () => {
+      try {
+        const premiumResult = await getPremiumUserById(session.user.id)
+        const response = await getTuitionsCount(
+          `tutorEmail=${encodeURIComponent(session.user.email)}`
+        )
+        const count = response?.count ?? 0
+
+        if (!cancelled && !premiumResult.premium && count >= 2) {
+          toast.error("Free plan allows up to 2 tuition posts.")
+          router.replace("/pricing")
+        }
+      } catch (error) {
+        console.error("Error checking plan limits:", error)
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [session, router])
 
   function updateField<K extends keyof FormValues>(
     field: K,
