@@ -13,7 +13,11 @@ const PRO_FEATURES = [
 
 const PAYMENT_METHODS = ["Visa", "Mastercard", "Amex", "bKash"] as const
 
-export default function PricingPage() {
+export default async function PricingPage( {searchParams}: { searchParams: Promise<{canceled?:string}> }) {
+
+const{ canceled } =await searchParams ;
+
+
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-2xl text-center">
@@ -114,7 +118,14 @@ export default function PricingPage() {
               </div>
             </div>
 
-            <PayButton />
+            
+            <form action="/api/checkout_sessions" method="POST">
+      <section>
+        <button type="submit" role="link">
+          <PayButton />
+        </button>
+      </section>
+    </form>
 
             <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <Lock className="size-3" />
