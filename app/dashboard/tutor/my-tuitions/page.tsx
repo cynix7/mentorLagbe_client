@@ -264,12 +264,13 @@ export default function MyTuitionsPage() {
     setLoadError(null)
     setReloadTick((n) => n + 1)
   }
-
+  
   useEffect(() => {
     if (!fetchKey) return
     let cancelled = false
+    if (!tutorEmail) return;
 
-    getTuitions()
+    getTuitions(`tutorEmail=${encodeURIComponent(tutorEmail)}`)
       .then((data) => {
         const raw = Array.isArray(data)
           ? data

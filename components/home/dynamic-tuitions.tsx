@@ -9,8 +9,33 @@ import { TuitionCard } from "@/components/tuitions/tuition-card"
 import { Button } from "@/components/ui/button"
 import type { TuitionItem } from "@/lib/tuitions"
 
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
+
 interface TuitionsApiResponse {
   tuitions?: TuitionItem[]
+}
+
+type RawTuition = TuitionItem & {
+  _id?: string
+  activeStatus?: string | boolean
+}
+
+// Same active check as the Browse Tuitions page
+function isTuitionActive(tuition: RawTuition): boolean {
+  if (typeof tuition.activeStatus === "string") {
+    return tuition.activeStatus.toLowerCase() === "active"
+  }
+  if (typeof tuition.activeStatus === "boolean") return tuition.activeStatus
+  if (typeof tuition.isActive === "boolean") return tuition.isActive
+  return tuition.status?.toLowerCase() === "active"
+}
+
+// Mongo ObjectIds are fixed-width hex — comparing them sorts chronologically
+function newestFirst(a: RawTuition, b: RawTuition): number {
+  const keyA = a._id ?? ""
+  const keyB = b._id ?? ""
+  if (keyA === keyB) return 0
+  return keyA > keyB ? -1 : 1
 }
 
 export function DynamicTuitions() {
@@ -30,8 +55,9 @@ export function DynamicTuitions() {
       setIsLoading(true)
       setEmptyMessage(null)
       try {
-        const response = await fetch("/api/tuitions?limit=6", {
+        const response = await fetch(`${BASE_URL}/tuitions`, {
           signal: controller.signal,
+          cache: "no-store",
         })
 
         if (!response.ok) {
@@ -48,8 +74,9 @@ export function DynamicTuitions() {
           .filter(
             (item) =>
               item.approvalStatus === "approved" &&
-              (item.isActive === true || item.status === "active")
+              isTuitionActive(item as RawTuition)
           )
+          .sort(newestFirst)
           .slice(0, 6)
 
         setTuitions(items)
@@ -139,7 +166,13 @@ export function DynamicTuitions() {
       ) : (
         <div className="mt-8 grid auto-rows-fr grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {tuitions.map((tuition, idx) => (
-            <Reveal key={tuition.id} delayMs={idx * 55} className="h-full">
+            <Reveal
+              key={
+                (tuition as RawTuition)._id ?? tuition.id ?? `tuition-${idx}`
+              }
+              delayMs={idx * 55}
+              className="h-full"
+            >
               <TuitionCard tuition={tuition} />
             </Reveal>
           ))}

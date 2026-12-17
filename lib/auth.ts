@@ -21,7 +21,13 @@ export const auth = betterAuth({
               type: ["admin", "student", "tutor"],
               input: true,
               default: "student",
-            } 
+            },
+            premium: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
         }
     },
   database: mongodbAdapter(db, {

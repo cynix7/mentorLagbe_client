@@ -21,6 +21,7 @@ import type { TuitionItem } from "@/lib/tuitions"
 import { cn } from "@/lib/utils"
 import {
   applyForTuition,
+  getApplications,
   getApplicationsCount,
 } from "@/lib/actions/applications"
 
@@ -73,6 +74,24 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
       router.push(`/sign-in?redirectTo=/tuitions/${tuition._id}`)
       return
     } else if (user.role === "student") {
+      // One application per student per tuition — check before opening the form
+      try {
+        const existing = await getApplications(
+          `applicantEmail=${encodeURIComponent(user.email)}`
+        )
+        const alreadyApplied =
+          Array.isArray(existing) &&
+          existing.some(
+            (item: { tuitionId?: string }) => item.tuitionId === tuition._id
+          )
+        if (alreadyApplied) {
+          toast.error("You have already applied for this tuition.")
+          return
+        }
+      } catch (error) {
+        console.error("Error checking existing application:", error)
+      }
+
       // Plan checks: free users are capped at 5 applications → upgrade to Pro.
       // If either check fails, still open the sheet instead of dying silently.
       const premiumResult = await getPremiumUserById(user.id)
@@ -94,7 +113,8 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
 
       setOpen(true)
     } else {
-      alert("Only students can apply for tuitions.")
+      // Button is disabled for non-students — defensive fallback only
+      toast.error("Only students can apply for tuitions.")
     }
   }
 
@@ -143,21 +163,42 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
       }
     } catch (error) {
       console.error(error)
-      toast.error("Failed to submit your application.")
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to submit your application."
+      )
     }
   }
+
+  // Only students may apply — tutors and admins see a disabled button
+  const restricted = Boolean(user) && user.role !== "student"
+  const roleLabel = user
+    ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
+    : ""
 
   return (
     <>
       <Button
         size="lg"
-        disabled={!active}
+        disabled={!active || restricted}
         className="w-full gap-2 rounded-xl"
         onClick={handleApplyClick}
       >
-        {active ? "Apply for This Tuition" : "Tuition Closed"}
-        {active && <ArrowRight className="size-4" />}
+        {restricted
+          ? "Students Only"
+          : active
+            ? "Apply for This Tuition"
+            : "Tuition Closed"}
+        {active && !restricted && <ArrowRight className="size-4" />}
       </Button>
+
+      {restricted && (
+        <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">
+          Only student accounts can apply—you&apos;re signed in as a {roleLabel}
+          .
+        </p>
+      )}
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent

@@ -55,7 +55,19 @@ export async function applyForTuition(data: TuitionApplication) {
       },
       body: JSON.stringify(data),
     })
-    if (!response.ok) throw new Error("Failed to submit the application.")
+    if (!response.ok) {
+      let message = "Failed to submit the application."
+      try {
+        const data = (await response.json()) as {
+          error?: string
+          message?: string
+        }
+        message = data?.error || data?.message || message
+      } catch {
+        // Non-JSON error body — keep the fallback message
+      }
+      throw new Error(message)
+    }
     const result = await response.json()
     return result
   } catch (error) {
