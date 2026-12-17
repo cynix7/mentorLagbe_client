@@ -21,6 +21,17 @@ export interface TuitionApplication {
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
 
+export const getApplications=async (query: string = "") => {
+  try {
+    const url = query ? `${BASE_URL}/applications?${query}` : `${BASE_URL}/applications`
+    const response = await fetch(url, { cache: "no-store" })
+    return await response.json()
+  } catch (error) {
+    console.error("Error fetching applications:", error)
+    throw error
+  }
+}
+
 export async function applyForTuition(data: TuitionApplication) {
     try {
         const response = await fetch(`${BASE_URL}/applications`, {
