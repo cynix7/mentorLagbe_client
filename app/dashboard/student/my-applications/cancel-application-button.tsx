@@ -1,8 +1,11 @@
 "use client"
 
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import { Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { cancelApplication } from "@/lib/actions/applications"
 
 interface CancelApplicationButtonProps {
   applicationId: string
@@ -11,16 +14,20 @@ interface CancelApplicationButtonProps {
 export function CancelApplicationButton({
   applicationId,
 }: CancelApplicationButtonProps) {
+  const router = useRouter()
+
   async function handleCancel() {
     if (!applicationId) return
 
-    // TODO: Implement cancel once the DELETE API is ready.
-    // const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
-    // const res = await fetch(`${BASE_URL}/applications/${applicationId}`, {
-    //   method: "DELETE",
-    // })
-    // if (!res.ok) throw new Error("Failed to cancel the application.")
-    // router.refresh()
+    try {
+      await cancelApplication(applicationId)
+      toast.success("Application cancelled.")
+      router.refresh()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to cancel application."
+      )
+    }
   }
 
   return (

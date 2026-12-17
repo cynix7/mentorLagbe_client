@@ -168,7 +168,7 @@ export default async function MyApplicationsPage() {
 
                 <div className="flex items-center justify-between gap-2">
                   <StatusPill status={item.status} />
-                  {pending && <CancelApplicationButton applicationId={id} />}
+                  {pending && <CancelApplicationButton applicationId={item._id ?? ''} />}
                 </div>
               </article>
             )

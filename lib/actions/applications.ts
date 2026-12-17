@@ -48,3 +48,17 @@ export async function applyForTuition(data: TuitionApplication) {
         throw error;
     }
 }
+
+export async function cancelApplication(applicationId: string) {
+    try {
+        const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
+    const res = await fetch(`${BASE_URL}/applications/${applicationId}`, {
+      method: "DELETE",
+    })
+    if (!res.ok) throw new Error("Failed to cancel the application.")
+    
+    } catch (error) {
+        console.error("Error cancelling application:", error);
+        throw error;
+    }
+}
