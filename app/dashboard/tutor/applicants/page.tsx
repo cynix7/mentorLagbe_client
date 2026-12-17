@@ -160,7 +160,7 @@ export default async function ApplicantsPage() {
 
                 {status === "Pending" && (
                   <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
-                    <ApplicationActions applicationId={id} />
+                    <ApplicationActions applicationId={item._id ?? ''} />
                   </div>
                 )}
               </article>

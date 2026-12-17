@@ -18,12 +18,13 @@ import {
 import { authClient } from "@/lib/auth-client"
 import type { TuitionItem } from "@/lib/tuitions"
 import { cn } from "@/lib/utils"
-import { applyForTuition } from "@/lib/actions/applications"
+import {
+  applyForTuition,
+  getApplicationsCount,
+} from "@/lib/actions/applications"
 
 import type { TuitionApplication } from "@/lib/actions/applications"
 import type { ApplicationStatus } from "@/lib/actions/applications"
-
-
 
 const APPLICATION_STATUS_STYLES: Record<ApplicationStatus, string> = {
   Pending:
@@ -65,74 +66,77 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
     day: "numeric",
   })
 
-  const handleApplyClick = () => {
+  const handleApplyClick = async () => {
     if (!user) {
       router.push(`/sign-in?redirectTo=/tuitions/${tuition._id}`)
       return
-    }
-    else if (user.role === "student") {
+    } else if (user.role === "student") {
+      // Free plan limit: 5 applications per month → upgrade to Pro
+      try {
+        const response = await getApplicationsCount(
+          `applicantEmail=${user.email}`
+        )
+        const count = response?.count ?? 0
+
+        if (count >= 5) {
+          router.push("/pricing")
+          return
+        }
+      } catch (error) {
+        console.error("Error fetching applications count:", error)
+      }
+
       setOpen(true)
-    }
-    else {
+    } else {
       alert("Only students can apply for tuitions.")
     }
   }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-  e.preventDefault();
+    e.preventDefault()
 
-  if (!user) return;
+    if (!user) return
 
-  // Check whether the required tuition information exists
-  const {
-    _id,
-    tutorName,
-    tutorEmail,
-    monthlyFee,
-  } = tuition;
+    // Check whether the required tuition information exists
+    const { _id, tutorName, tutorEmail, monthlyFee } = tuition
 
-  if (
-    !_id ||
-    !tutorName ||
-    !tutorEmail ||
-    monthlyFee == null
-  ) {
-    alert("Some tuition information is missing.");
-    return;
-  }
-
-  const application: TuitionApplication = {
-    tuitionId: _id,
-    title: tuition.title,
-    tutorName,
-    tutorEmail,
-    monthlyFee,
-
-    studentId: user.id,
-    studentName: user.name,
-    studentEmail: user.email,
-
-    phone,
-    preferredSchedule,
-    learningNote,
-
-    appliedDate: new Date().toISOString(),
-    status: "Pending",
-  };
-
-  try {
-    const result = await applyForTuition(application);
-
-    if (result.insertedId) {
-      setOpen(false);
-      router.refresh();
-      router.push("/tuitions");
+    if (!_id || !tutorName || !tutorEmail || monthlyFee == null) {
+      alert("Some tuition information is missing.")
+      return
     }
-  } catch (error) {
-    console.error(error);
-    alert("Failed to submit your application.");
+
+    const application: TuitionApplication = {
+      tuitionId: _id,
+      title: tuition.title,
+      tutorName,
+      tutorEmail,
+      monthlyFee,
+
+      studentId: user.id,
+      studentName: user.name,
+      studentEmail: user.email,
+
+      phone,
+      preferredSchedule,
+      learningNote,
+
+      appliedDate: new Date().toISOString(),
+      status: "Pending",
+    }
+
+    try {
+      const result = await applyForTuition(application)
+
+      if (result.insertedId) {
+        setOpen(false)
+        router.refresh()
+        router.push("/tuitions")
+      }
+    } catch (error) {
+      console.error(error)
+      alert("Failed to submit your application.")
+    }
   }
-};
 
   return (
     <>
@@ -156,7 +160,6 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
             <SheetDescription>{tuition.title}</SheetDescription>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>Applied Date: {appliedDateDisplay}</span>
-              
             </div>
           </SheetHeader>
 

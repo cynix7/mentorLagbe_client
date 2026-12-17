@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Check, Loader2, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { updateApplicationStatus } from "@/lib/actions/applications"
 
 type NewStatus = "Accepted" | "Rejected"
 
@@ -21,16 +22,14 @@ export function ApplicationActions({ applicationId }: ApplicationActionsProps) {
     if (!applicationId || updating) return
     setUpdating(status)
     try {
-      // TODO: Uncomment once the status-update API is ready.
-      // const BASE_URL =
-      //   process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
-      // const res = await fetch(`${BASE_URL}/applications/${applicationId}`, {
-      //   method: "PATCH",
-      //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify({ status }),
-      // })
-      // if (!res.ok) throw new Error("Failed to update application status.")
-      toast.success(`Application ${status.toLowerCase()}.`)
+      // Throws on failure — success toast only shows if the update went through.
+      await updateApplicationStatus(applicationId, status)
+
+      if (status === "Accepted") {
+        toast.success("Application accepted.")
+      } else {
+        toast.error("Application rejected.")
+      }
       router.refresh()
     } catch (error) {
       toast.error(

@@ -34,9 +34,9 @@ async function parseActionResponse(
   if (!response.ok) {
     throw new Error(
       data?.message ||
-        data?.error ||
-        text ||
-        `${fallbackMessage} (status ${response.status}).`
+      data?.error ||
+      text ||
+      `${fallbackMessage} (status ${response.status}).`
     )
   }
 
@@ -56,6 +56,24 @@ export const postTuition = async (tuitionData: FormValues) => {
     return await parseActionResponse(response, "Failed to submit tuition")
   } catch (error) {
     console.error("Error posting tuition:", error)
+    throw error
+  }
+}
+
+export const updateApprovalStatus = async (tuitionId: string, status: "approved" | "rejected") => {
+  try {
+    const response = await fetch(
+      `${BASE_URL}/tuitions/${encodeURIComponent(tuitionId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalStatus: status }),
+      }
+    )
+
+    return await parseActionResponse(response, "Failed to update tuition status")
+  } catch (error) {
+    console.error("Error updating tuition status:", error)
     throw error
   }
 }
