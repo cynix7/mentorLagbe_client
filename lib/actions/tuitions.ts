@@ -76,9 +76,14 @@ export const postTuition = async (tuitionData: FormValues) => {
   }
 }
 
-export const updateApprovalStatus = async (
+/**
+ * Generic tuition update — PATCH /tuitions/:id with a partial body.
+ * Keep the payload limited to tutor-editable fields (or admin approval
+ * fields when called from the admin flow).
+ */
+export const updateTuition = async (
   tuitionId: string,
-  status: "approved" | "rejected"
+  updates: Partial<FormValues> & Record<string, unknown>
 ) => {
   try {
     const response = await fetch(
@@ -86,19 +91,21 @@ export const updateApprovalStatus = async (
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approvalStatus: status }),
+        body: JSON.stringify(updates),
       }
     )
 
-    return await parseActionResponse(
-      response,
-      "Failed to update tuition status"
-    )
+    return await parseActionResponse(response, "Failed to update tuition")
   } catch (error) {
-    console.error("Error updating tuition status:", error)
+    console.error("Error updating tuition:", error)
     throw error
   }
 }
+
+export const updateApprovalStatus = async (
+  tuitionId: string,
+  status: "approved" | "rejected"
+) => updateTuition(tuitionId, { approvalStatus: status })
 
 export const deleteTuition = async (tuitionId: string) => {
   try {

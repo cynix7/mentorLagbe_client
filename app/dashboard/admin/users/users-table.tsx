@@ -2,9 +2,35 @@
 
 import { useState } from "react"
 import { toast } from "sonner"
-import { BadgeCheck, Crown, MailWarning } from "lucide-react"
+import {
+  BadgeCheck,
+  ChevronDown,
+  Crown,
+  MailWarning,
+  ShieldAlert,
+} from "lucide-react"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import type { ManagedUser, UserRole } from "@/lib/api/users"
+import { updateUserRole } from "@/lib/api/user"
 import { cn } from "@/lib/utils"
 
 const ROLE_OPTIONS: UserRole[] = ["student", "tutor", "admin"]
@@ -15,6 +41,12 @@ const ROLE_STYLES: Record<UserRole, string> = {
     "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
   admin:
     "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+}
+
+interface PendingRoleChange {
+  user: ManagedUser
+  from: UserRole
+  to: UserRole
 }
 
 function initials(name: string): string {
@@ -40,22 +72,46 @@ interface UsersTableProps {
 }
 
 export function UsersTable({ users }: UsersTableProps) {
-  // Local mirror of each row's role so the toggle responds immediately.
+  // Local mirror of each row's role so the dropdown reflects changes at once.
   const [roleByUser, setRoleByUser] = useState<Record<string, UserRole>>(() =>
     Object.fromEntries(users.map((user) => [user.id, user.role]))
   )
+  // The change the admin picked but hasn't confirmed yet.
+  const [pendingChange, setPendingChange] = useState<PendingRoleChange | null>(
+    null
+  )
+  const [isSaving, setIsSaving] = useState(false)
 
-  function handleRoleChange(userId: string, nextRole: UserRole) {
-    const currentRole = roleByUser[userId]
-    if (!currentRole || currentRole === nextRole) return
+  function requestRoleChange(user: ManagedUser, nextRole: UserRole) {
+    const currentRole = roleByUser[user.id] ?? user.role
+    if (currentRole === nextRole) return
+    setPendingChange({ user, from: currentRole, to: nextRole })
+  }
+
+  async function confirmRoleChange() {
+    if (!pendingChange || isSaving) return
+
+    const { user, from, to } = pendingChange
+    setPendingChange(null)
+    setIsSaving(true)
 
     // Optimistic update — the row flips right away.
-    setRoleByUser((previous) => ({ ...previous, [userId]: nextRole }))
+    setRoleByUser((previous) => ({ ...previous, [user.id]: to }))
 
-    // TODO: implement the actual role update here (Better Auth admin.setRole
-    // or your protected Express admin endpoint), then drop the placeholder
-    // toast below.
-    toast.info(`Role change to "${nextRole}" is not implemented yet.`)
+    try {
+      await updateUserRole(user.id, to)
+      toast.success(`Role updated — ${user.name} is now ${to}.`)
+    } catch (error) {
+      // Roll back so the table never shows a role that didn't stick.
+      setRoleByUser((previous) => ({ ...previous, [user.id]: from }))
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : `Could not update ${user.name}'s role.`
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -154,33 +210,40 @@ export function UsersTable({ users }: UsersTableProps) {
                   </td>
 
                   <td className="px-4 py-3">
-                    <div
-                      role="group"
-                      aria-label={`Change role for ${user.name}`}
-                      className="inline-flex rounded-lg border border-border bg-background p-0.5"
-                    >
-                      {ROLE_OPTIONS.map((option) => {
-                        const active = role === option
-                        return (
-                          <button
-                            key={option}
-                            type="button"
-                            aria-pressed={active}
-                            disabled={active}
-                            onClick={() => handleRoleChange(user.id, option)}
-                            className={cn(
-                              "rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors outline-none",
-                              "focus-visible:ring-2 focus-visible:ring-ring/50",
-                              active
-                                ? "cursor-default bg-primary text-primary-foreground"
-                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                            )}
-                          >
-                            {option}
-                          </button>
-                        )
-                      })}
-                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label={`Change role for ${user.name}`}
+                        className={cn(
+                          "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5",
+                          "text-xs font-semibold text-foreground capitalize shadow-xs transition-colors outline-none",
+                          "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+                          isSaving && "pointer-events-none opacity-60"
+                        )}
+                      >
+                        {role}
+                        <ChevronDown className="size-3.5 text-muted-foreground" />
+                      </DropdownMenuTrigger>
+
+                      <DropdownMenuContent align="end" className="min-w-40">
+                        <DropdownMenuRadioGroup
+                          value={role}
+                          onValueChange={(value) =>
+                            requestRoleChange(user, value as UserRole)
+                          }
+                        >
+                          <DropdownMenuLabel>Change role</DropdownMenuLabel>
+                          {ROLE_OPTIONS.map((option) => (
+                            <DropdownMenuRadioItem
+                              key={option}
+                              value={option}
+                              className="capitalize"
+                            >
+                              {option}
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </td>
                 </tr>
               )
@@ -192,6 +255,52 @@ export function UsersTable({ users }: UsersTableProps) {
       <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
         Showing {users.length} {users.length === 1 ? "user" : "users"}
       </div>
+
+      <AlertDialog
+        open={pendingChange !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingChange(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <ShieldAlert className="size-5 text-amber-600 dark:text-amber-400" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Change this user&apos;s role?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingChange && (
+                <>
+                  <span className="font-medium text-foreground">
+                    {pendingChange.user.name}
+                  </span>{" "}
+                  will move from the{" "}
+                  <span className="font-medium text-foreground capitalize">
+                    {pendingChange.from}
+                  </span>{" "}
+                  role to the{" "}
+                  <span className="font-medium text-foreground capitalize">
+                    {pendingChange.to}
+                  </span>{" "}
+                  role. This takes effect immediately and changes what they can
+                  access.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isSaving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isSaving}
+              onClick={confirmRoleChange}
+              className="gap-1.5"
+            >
+              {isSaving ? "Saving…" : "Confirm change"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -12,3 +12,10 @@ export const checkoutVerify=async(sessionId:string)=>{
     return res.json()
 
 }
+
+
+export const getPayments= async(query: string = "")=>{
+    const res= await fetch(`${BASE_URL}/payments?${query}`)
+
+    return res.json();
+}

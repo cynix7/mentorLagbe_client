@@ -43,6 +43,17 @@ export const auth = betterAuth({
         defaultValue: false,
         input: false,
       },
+      // Editable from the /dashboard/profile page via /update-user
+      phone: {
+        type: "string",
+        required: false,
+        input: true,
+      },
+      bio: {
+        type: "string",
+        required: false,
+        input: true,
+      },
     },
   },
   databaseHooks: {

@@ -33,7 +33,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { deleteTuition } from "@/lib/actions/tuitions"
+import { deleteTuition, updateTuition } from "@/lib/actions/tuitions"
 import { getTuitions } from "@/lib/api/tuitions"
 import { authClient } from "@/lib/auth-client"
 import type { TuitionItem, TuitionMode } from "@/lib/tuitions"
@@ -249,6 +249,7 @@ export default function MyTuitionsPage() {
 
   const [viewing, setViewing] = useState<TutorTuition | null>(null)
   const [editing, setEditing] = useState<TutorTuition | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
   const [editValues, setEditValues] = useState<EditValues | null>(null)
   const [editErrors, setEditErrors] = useState<
     Partial<Record<keyof EditValues, string>>
@@ -264,11 +265,11 @@ export default function MyTuitionsPage() {
     setLoadError(null)
     setReloadTick((n) => n + 1)
   }
-  
+
   useEffect(() => {
     if (!fetchKey) return
     let cancelled = false
-    if (!tutorEmail) return;
+    if (!tutorEmail) return
 
     getTuitions(`tutorEmail=${encodeURIComponent(tutorEmail)}`)
       .then((data) => {
@@ -362,40 +363,68 @@ export default function MyTuitionsPage() {
       bannerImage: editValues.bannerImage.trim(),
     }
 
-    // TODO: Call UPDATE (PATCH/PUT) API here with editing.id and updated
+    // Keep the dialog open while saving so failures keep the user's input
+    setSavingEdit(true)
+    setBanner(null)
 
-    setTuitions((prev) =>
-      prev.map((t) => (t.id === editing.id ? { ...t, ...updated } : t))
-    )
-    setEditing(null)
-    setEditValues(null)
-    setBanner({
-      type: "success",
-      text: "Tuition details updated successfully.",
-    })
+    try {
+      await updateTuition(editing.id, updated)
+      setTuitions((prev) =>
+        prev.map((t) => (t.id === editing.id ? { ...t, ...updated } : t))
+      )
+      setEditing(null)
+      setEditValues(null)
+      setBanner({
+        type: "success",
+        text: "Tuition details updated successfully.",
+      })
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to update tuition."
+      setBanner({ type: "error", text: message })
+      toast.error(message)
+    } finally {
+      setSavingEdit(false)
+    }
   }
 
   async function handleToggleActive(tuition: TutorTuition) {
-    const nextStatus = isActive(tuition) ? "closed" : "active"
+    const nextStatus: "active" | "closed" = isActive(tuition)
+      ? "closed"
+      : "active"
+    const updates = {
+      activeStatus: nextStatus,
+      status: nextStatus,
+      isActive: nextStatus === "active",
+    }
 
-    // TODO: Call UPDATE (PATCH) API here to toggle tuition.id status to nextStatus
-
+    // Optimistic toggle — flip immediately, roll back if the PATCH fails
+    const previous = tuitions
     setTuitions((prev) =>
       prev.map((t) =>
         t.id === tuition.id
           ? {
               ...t,
-              activeStatus: nextStatus,
-              status: nextStatus,
-              isActive: nextStatus === "active",
+              ...updates,
             }
           : t
       )
     )
-    setBanner({
-      type: "success",
-      text: `Tuition marked as ${nextStatus === "active" ? "Active" : "Closed"}.`,
-    })
+    setBanner(null)
+
+    try {
+      await updateTuition(tuition.id, updates)
+      setBanner({
+        type: "success",
+        text: `Tuition marked as ${nextStatus === "active" ? "Active" : "Closed"}.`,
+      })
+    } catch (error) {
+      setTuitions(previous)
+      const message =
+        error instanceof Error ? error.message : "Failed to update status."
+      setBanner({ type: "error", text: message })
+      toast.error(message)
+    }
   }
 
   async function handleDelete(id: string) {
@@ -1039,6 +1068,7 @@ export default function MyTuitionsPage() {
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={savingEdit}
                     onClick={() => {
                       setEditing(null)
                       setEditValues(null)
@@ -1047,7 +1077,16 @@ export default function MyTuitionsPage() {
                   >
                     Cancel
                   </Button>
-                  <Button type="submit">Save Changes</Button>
+                  <Button type="submit" disabled={savingEdit}>
+                    {savingEdit ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Saving…
+                      </>
+                    ) : (
+                      "Save Changes"
+                    )}
+                  </Button>
                 </div>
               </form>
             </>
