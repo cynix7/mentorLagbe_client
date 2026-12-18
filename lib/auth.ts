@@ -1,9 +1,24 @@
 import { betterAuth } from "better-auth"
 import { MongoClient } from "mongodb"
 import { mongodbAdapter } from "@better-auth/mongo-adapter"
+import { admin } from "better-auth/plugins"
 
 const client = new MongoClient(process.env.BETTER_AUTH_DB_URL as string)
 const db = client.db("mentorlagbedb")
+const signupRolePlugin = {
+  id: "signup-role",
+  schema: {
+    user: {
+      fields: {
+        role: {
+          type: "string" as const,
+          required: false,
+          input: true,
+        },
+      },
+    },
+  },
+}
 
 export const auth = betterAuth({
   emailAndPassword: {
@@ -16,20 +31,42 @@ export const auth = betterAuth({
     },
   },
   user: {
-       additionalFields: {
-          role: {
-              type: ["admin", "student", "tutor"],
-              input: true,
-              default: "student",
-            },
-            premium: {
+    additionalFields: {
+      role: {
+        type: ["admin", "student", "tutor"],
+        input: true,
+        default: "student",
+      },
+      premium: {
         type: "boolean",
         required: false,
         defaultValue: false,
         input: false,
       },
-        }
     },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, ctx) => {
+          const path = ctx?.path ?? ""
+          const isSelfSignup =
+            path.startsWith("/sign-up") || path.includes("/callback/")
+
+          if (!isSelfSignup) return
+
+          // Never let a public sign-up create an admin account
+          return {
+            data: {
+              ...user,
+              role: user.role === "tutor" ? "tutor" : "student",
+            },
+          }
+        },
+      },
+    },
+  },
+  plugins: [admin({ defaultRole: "student" }), signupRolePlugin],
   database: mongodbAdapter(db, {
     client,
   }),

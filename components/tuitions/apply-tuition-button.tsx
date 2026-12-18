@@ -172,7 +172,7 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
   }
 
   // Only students may apply — tutors and admins see a disabled button
-  const restricted = Boolean(user) && user.role !== "student"
+  const restricted = user != null && user.role !== "student"
   const roleLabel = user
     ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
     : ""

@@ -1,94 +1,169 @@
-import { ReactNode } from "react";
-import { BookOpen, CheckCircle2, Users, Crown } from "lucide-react";
-import { getApplications } from "@/lib/actions/applications";
-import { getTuitions } from "@/lib/api/tuitions";
-import { getSession } from "@/lib/core/server";
+import { redirect } from "next/navigation"
+import { BookOpen, CheckCircle2, Crown, Users } from "lucide-react"
 
-type StatCardProps = {
-  title: string;
-  value: string | number;
-  icon?: ReactNode;
-  description?: string;
-  accent?: string;
-};
+import { StatCard } from "@/components/dashboard/stat-card"
+import { getApplications } from "@/lib/actions/applications"
+import { getTuitions } from "@/lib/api/tuitions"
+import { getPremiumUserById } from "@/lib/api/user"
+import { getSession } from "@/lib/core/server"
 
-const StatCard = ({
-  title,
-  value,
-  icon,
-  description,
-  accent = "bg-blue-100 text-blue-600",
-}: StatCardProps) => (
-  <div className="rounded-xl border bg-white p-5 shadow-sm">
-    <div className="flex items-center justify-between">
-      <p className="text-sm font-medium text-gray-500">{title}</p>
-      {icon && (
-        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${accent}`}>
-          {icon}
-        </div>
-      )}
-    </div>
-    <p className="mt-3 text-3xl font-bold text-gray-900">{value}</p>
-    {description && <p className="mt-1 text-xs text-gray-400">{description}</p>}
-  </div>
-);
+interface TutorTuition {
+  approvalStatus?: string
+  activeStatus?: string | boolean
+  isActive?: boolean
+  status?: string
+}
 
-const page = async () => {
-  const session = await getSession();
-  const userEmail = session?.user?.email;
+interface TutorApplication {
+  status?: string
+}
 
-  const query = userEmail ? `tutorEmail=${encodeURIComponent(userEmail)}` : "";
+// Mirrors the active check used on the public Browse Tuitions page
+function isTuitionActive(tuition: TutorTuition): boolean {
+  if (typeof tuition.activeStatus === "string") {
+    return tuition.activeStatus.toLowerCase() === "active"
+  }
+  if (typeof tuition.activeStatus === "boolean") return tuition.activeStatus
+  if (typeof tuition.isActive === "boolean") return tuition.isActive
+  return tuition.status?.toLowerCase() === "active"
+}
 
-  const [tuitions, receivedApplicants] = userEmail
-    ? await Promise.all([getTuitions(query), getApplications(query)])
-    : [[], []];
+function isApproved(tuition: TutorTuition): boolean {
+  return tuition.approvalStatus?.toLowerCase() === "approved"
+}
 
-  const totalTuitions = tuitions?.length ?? 0;
+const Page = async () => {
+  const session = await getSession()
 
-  const activeTuitions =
-    tuitions?.filter((t: { approvalStatus?: string }) =>
-      ["approved", "active"].includes(t.approvalStatus?.toLowerCase() ?? "")
-    ).length ?? 0;
+  if (!session?.user?.email) {
+    redirect("/sign-in?redirectTo=/dashboard/tutor")
+  }
 
-  const totalApplicants = receivedApplicants?.length ?? 0;
+  if (session.user.role !== "tutor") {
+    redirect(`/dashboard/${session.user.role}`)
+  }
 
-  // `premium` may be absent, so anything not strictly true is Free
-  const isPro = (session?.user as { premium?: boolean } | undefined)?.premium === true;
-  const currentPlan = isPro ? "Pro" : "Free";
+  const { id: userId, name, email } = session.user
+  const query = `tutorEmail=${encodeURIComponent(email)}`
+
+  const [tuitionsResult, applicationsResult, premiumResult] = await Promise.all(
+    [
+      getTuitions(query).catch(() => []),
+      getApplications(query).catch(() => []),
+      getPremiumUserById(userId).catch(() => ({ premium: false })),
+    ]
+  )
+
+  const tuitions: TutorTuition[] = Array.isArray(tuitionsResult)
+    ? tuitionsResult
+    : (tuitionsResult?.tuitions ?? [])
+
+  const applications: TutorApplication[] = Array.isArray(applicationsResult)
+    ? applicationsResult
+    : []
+
+  const totalTuitions = tuitions.length
+  const approvedTuitions = tuitions.filter(isApproved).length
+  const pendingTuitions = tuitions.filter(
+    (tuition) => tuition.approvalStatus?.toLowerCase() === "pending"
+  ).length
+  const liveTuitions = tuitions.filter(
+    (tuition) => isApproved(tuition) && isTuitionActive(tuition)
+  ).length
+
+  const totalApplicants = applications.length
+  const pendingApplicants = applications.filter(
+    (application) => application.status?.toLowerCase() === "pending"
+  ).length
+
+  const isPro = premiumResult?.premium === true
+  const currentPlan = isPro ? "Pro" : "Free"
 
   return (
-    <div className="space-y-6 p-6">
-      <h1 className="text-2xl font-bold">Dashboard Overview</h1>
+    <div className="mx-auto w-full max-w-7xl px-5 py-8 md:px-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold tracking-wider text-primary uppercase">
+            Tutor Dashboard
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Overview
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Welcome back, {name}. Here&apos;s how your tuitions are performing.
+          </p>
+        </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <span
+          className={
+            isPro
+              ? "inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              : "inline-flex w-fit items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
+          }
+        >
+          <Crown className="size-3.5" />
+          {currentPlan} plan
+        </span>
+      </div>
+
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Total Tuitions Posted"
           value={totalTuitions}
-          icon={<BookOpen size={20} />}
-          accent="bg-blue-100 text-blue-600"
+          icon={BookOpen}
+          tone="sky"
+          description={
+            pendingTuitions > 0
+              ? `${approvedTuitions} approved · ${pendingTuitions} awaiting review`
+              : `${approvedTuitions} approved by the admin team`
+          }
+          action={{
+            label: "Manage tuitions",
+            href: "/dashboard/tutor/my-tuitions",
+          }}
         />
+
         <StatCard
           title="Active / Approved Tuitions"
-          value={activeTuitions}
-          icon={<CheckCircle2 size={20} />}
-          accent="bg-green-100 text-green-600"
+          value={liveTuitions}
+          icon={CheckCircle2}
+          tone="emerald"
+          description="Live on the public Browse Tuitions page"
         />
+
         <StatCard
           title="Total Applicants Received"
           value={totalApplicants}
-          icon={<Users size={20} />}
-          accent="bg-purple-100 text-purple-600"
+          icon={Users}
+          tone="violet"
+          description={
+            pendingApplicants > 0
+              ? `${pendingApplicants} pending your response`
+              : "No applications waiting for a response"
+          }
+          action={{
+            label: "Review applicants",
+            href: "/dashboard/tutor/applicants",
+          }}
         />
+
         <StatCard
           title="Current Plan"
           value={currentPlan}
-          icon={<Crown size={20} />}
-          accent={isPro ? "bg-yellow-100 text-yellow-600" : "bg-gray-100 text-gray-600"}
-          description={isPro ? "Thanks for being a Pro member" : "Upgrade to unlock more features"}
+          icon={Crown}
+          tone={isPro ? "amber" : "primary"}
+          description={
+            isPro
+              ? "Lifetime access — no renewals"
+              : "Upgrade for unlimited tuition posts"
+          }
+          action={
+            isPro ? undefined : { label: "Upgrade to Pro", href: "/pricing" }
+          }
         />
       </div>
     </div>
-  );
-};
+  )
+}
 
-export default page;
+export default Page
