@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -12,6 +12,7 @@ import {
   Loader2,
   Send,
   Sparkles,
+  Trash2,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -59,6 +60,8 @@ const INITIAL_VALUES: FormValues = {
 
 const controlClassName =
   "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
 
 function isValidHttpUrl(value: string): boolean {
   try {
@@ -108,7 +111,7 @@ function validateForm(values: FormValues): FormErrors {
   }
 
   if (!values.bannerImage.trim()) {
-    errors.bannerImage = "Banner image URL is required."
+    errors.bannerImage = "Banner image is required — upload an image."
   } else if (!isValidHttpUrl(values.bannerImage.trim())) {
     errors.bannerImage = "Enter a valid http:// or https:// image URL."
   }
@@ -124,6 +127,9 @@ export default function PostTuitionPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
+  const [bannerFileName, setBannerFileName] = useState<string | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
+  const bannerInputRef = useRef<HTMLInputElement>(null)
 
   // Free plan limit: 2 tuition posts → redirect to pricing, same check as
   // the student 5-application limit. If a check fails, still allow posting.
@@ -161,6 +167,69 @@ export default function PostTuitionPage() {
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }))
     }
+  }
+
+  /**
+   * Banner image chosen by the user: validates the file, uploads it to
+   * ImgBB and stores the returned URL in `values.bannerImage`, which is
+   * sent as-is when the tuition is posted.
+   */
+  async function handleBannerChange(
+    event: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const input = event.target
+    const file = input.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose an image file (PNG, JPG or WebP).")
+      input.value = ""
+      return
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error("Image must be 5 MB or smaller.")
+      input.value = ""
+      return
+    }
+
+    setIsUploading(true)
+    try {
+      const formData = new FormData()
+      formData.append("image", file)
+      const imgbbAPI = `https://api.imgbb.com/1/upload?key=${process.env.NEXT_PUBLIC_IMGBB_API_KEY}`
+
+      const res = await fetch(imgbbAPI, { method: "POST", body: formData })
+      const result = await res.json().catch(() => null)
+
+      if (!res.ok || result?.error || !result?.data?.url) {
+        toast.error(result?.error?.message || "Image upload failed. Try again.")
+        input.value = ""
+        return
+      }
+
+      updateField("bannerImage", result.data.url)
+      setBannerFileName(file.name)
+    } catch {
+      toast.error("Image upload failed. Check your connection and try again.")
+      input.value = ""
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  function clearBanner() {
+    updateField("bannerImage", "")
+    setBannerFileName(null)
+    if (bannerInputRef.current) bannerInputRef.current.value = ""
+  }
+
+  function resetForm() {
+    setValues(INITIAL_VALUES)
+    setErrors({})
+    setSubmitError(null)
+    setSubmitSuccess(null)
+    setBannerFileName(null)
+    if (bannerInputRef.current) bannerInputRef.current.value = ""
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -202,8 +271,7 @@ export default function PostTuitionPage() {
         data?.message ||
         "Tuition submitted with pending status. An admin will review it shortly."
       setSubmitSuccess(successMessage)
-      setValues(INITIAL_VALUES)
-      setErrors({})
+      resetForm()
       toast.success(successMessage)
       router.push("/dashboard/tutor/my-tuitions")
     } catch (error) {
@@ -412,19 +480,57 @@ export default function PostTuitionPage() {
           </div>
 
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="bannerImage">Banner Image URL</Label>
-            <Input
-              id="bannerImage"
-              name="bannerImage"
-              type="url"
-              placeholder="https://example.com/tuition-banner.jpg"
-              value={values.bannerImage}
-              onChange={(e) => updateField("bannerImage", e.target.value)}
-              aria-invalid={Boolean(errors.bannerImage)}
-            />
-            <p className="text-xs text-muted-foreground">
-              Paste a direct image URL for now (ImgBB upload can be wired here
-              later).
+            <Label htmlFor="bannerImage">Banner Image</Label>
+            <div className="flex flex-wrap items-center gap-3">
+              <Input
+                ref={bannerInputRef}
+                id="bannerImage"
+                name="bannerImage"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleBannerChange}
+                disabled={isUploading}
+                aria-invalid={Boolean(errors.bannerImage)}
+                className="max-w-sm cursor-pointer file:mr-3 file:cursor-pointer"
+              />
+              {values.bannerImage && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearBanner}
+                  disabled={isUploading}
+                  className="text-destructive hover:text-destructive"
+                >
+                  <Trash2 className="size-3.5" />
+                  Remove
+                </Button>
+              )}
+            </div>
+            <p
+              className={cn(
+                "text-xs",
+                isUploading
+                  ? "inline-flex items-center gap-1.5 font-medium text-foreground"
+                  : "text-muted-foreground"
+              )}
+            >
+              {isUploading ? (
+                <>
+                  <Loader2 className="size-3 animate-spin" />
+                  Uploading image…
+                </>
+              ) : (
+                <>
+                  PNG, JPG or WebP · max 5 MB · uploaded to ImgBB
+                  {bannerFileName && (
+                    <span className="font-medium text-foreground">
+                      {" "}
+                      · {bannerFileName}
+                    </span>
+                  )}
+                </>
+              )}
             </p>
             {errors.bannerImage && (
               <p className="text-xs text-destructive">{errors.bannerImage}</p>
@@ -469,16 +575,11 @@ export default function PostTuitionPage() {
             type="button"
             variant="outline"
             disabled={isSubmitting}
-            onClick={() => {
-              setValues(INITIAL_VALUES)
-              setErrors({})
-              setSubmitError(null)
-              setSubmitSuccess(null)
-            }}
+            onClick={resetForm}
           >
             Reset
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" disabled={isSubmitting || isUploading}>
             {isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" />

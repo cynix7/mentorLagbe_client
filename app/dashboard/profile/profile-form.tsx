@@ -1,8 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Loader2, Save, UserRound } from "lucide-react"
+import { Loader2, Save, Trash2, UserRound } from "lucide-react"
 
 import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
@@ -13,18 +13,22 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 
 const BIO_MAX_LENGTH = 300
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
 
-interface ProfileFormUser {
+export interface ProfileFormUser {
   name: string
   email: string
   role: string
   phone: string
   bio: string
   image: string
+  premium?: boolean
 }
 
 interface ProfileFormProps {
   user: ProfileFormUser
+  /** Called by the Cancel button — returns to the read-only profile card */
+  onCancel?: () => void
 }
 
 function isHttpUrl(value: string): boolean {
@@ -54,11 +58,6 @@ function validate(values: ProfileFormUser): string | null {
     return "Enter a valid phone number (digits, spaces, +, - and parentheses only)."
   }
 
-  const image = values.image.trim()
-  if (image && !isHttpUrl(image)) {
-    return "Profile picture must be a valid http:// or https:// image URL."
-  }
-
   if (values.bio.length > BIO_MAX_LENGTH) {
     return `Bio must be ${BIO_MAX_LENGTH} characters or fewer.`
   }
@@ -66,22 +65,96 @@ function validate(values: ProfileFormUser): string | null {
   return null
 }
 
-export function ProfileForm({ user }: ProfileFormProps) {
+export function ProfileForm({ user, onCancel }: ProfileFormProps) {
   const [values, setValues] = useState<ProfileFormUser>(user)
   const [isSaving, setIsSaving] = useState(false)
+
+  // Uploaded profile picture + local preview state
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Revoke the object URL when the component unmounts or the file changes
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview)
+    }
+  }, [imagePreview])
 
   const isDirty = (Object.keys(values) as (keyof ProfileFormUser)[]).some(
     (key) => values[key] !== user[key]
   )
+  const hasChanges = isDirty || imageFile !== null
 
-  const imageUrl = values.image.trim()
-  const showImage = isHttpUrl(imageUrl)
+  const savedImage = values.image.trim()
+  const previewSrc = imagePreview || (isHttpUrl(savedImage) ? savedImage : null)
 
   function update<K extends keyof ProfileFormUser>(
     key: K,
     value: ProfileFormUser[K]
   ) {
     setValues((previous) => ({ ...previous, [key]: value }))
+  }
+
+  /**
+   * Profile picture chosen by the user: validates the file, uploads it to
+   * ImgBB and stores the returned URL in `values.image`. Save then persists
+   * it through authClient.updateUser.
+   */
+  async function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.target
+    const file = input.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose an image file (PNG, JPG or WebP).")
+      input.value = ""
+      return
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error("Image must be 5 MB or smaller.")
+      input.value = ""
+      return
+    }
+
+    setIsUploading(true)
+    try {
+      const formData = new FormData()
+      formData.append("image", file)
+      const imgbbAPI = `https://api.imgbb.com/1/upload?key=${process.env.NEXT_PUBLIC_IMGBB_API_KEY}`
+
+      const res = await fetch(imgbbAPI, { method: "POST", body: formData })
+      const result = await res.json().catch(() => null)
+
+      if (!res.ok || result?.error || !result?.data?.url) {
+        toast.error(result?.error?.message || "Image upload failed. Try again.")
+        input.value = ""
+        return
+      }
+
+      const imgURL: string = result.data.url
+      update("image", imgURL)
+      setImageFile(file)
+      setImagePreview((previous) => {
+        if (previous) URL.revokeObjectURL(previous)
+        return URL.createObjectURL(file)
+      })
+    } catch {
+      toast.error("Image upload failed. Check your connection and try again.")
+      input.value = ""
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  function clearImage() {
+    if (imagePreview) URL.revokeObjectURL(imagePreview)
+    setImageFile(null)
+    setImagePreview(null)
+    // The upload already wrote the new URL into values — restore the original
+    update("image", user.image)
+    if (fileInputRef.current) fileInputRef.current.value = ""
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -92,14 +165,13 @@ export function ProfileForm({ user }: ProfileFormProps) {
       toast.error(error)
       return
     }
-
     setIsSaving(true)
     try {
       const { error: updateError } = await authClient.updateUser({
         name: values.name.trim(),
         phone: values.phone.trim(),
         bio: values.bio.trim(),
-        image: imageUrl || undefined,
+        image: savedImage || undefined,
       })
 
       if (updateError) {
@@ -108,10 +180,11 @@ export function ProfileForm({ user }: ProfileFormProps) {
       }
 
       toast.success("Profile updated.")
-      // Refresh the session so the navbar avatar/name pick up the change
+
       await authClient.getSession({
         query: { disableCookieCache: true },
       })
+      onCancel?.()
     } catch {
       toast.error("Could not update your profile. Please try again.")
     } finally {
@@ -121,20 +194,18 @@ export function ProfileForm({ user }: ProfileFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Profile picture */}
+      {/* Profile picture upload */}
       <div className="space-y-2">
-        <Label htmlFor="profile-image">Profile picture URL</Label>
+        <Label htmlFor="profile-image">Profile picture</Label>
         <div className="flex items-center gap-4">
           <span
-            className={cn(
-              "flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-bold text-muted-foreground"
-            )}
+            className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-bold text-muted-foreground"
             aria-hidden="true"
           >
-            {showImage ? (
+            {previewSrc ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
-                src={imageUrl}
+                src={previewSrc}
                 alt="Profile preview"
                 className="size-full object-cover"
               />
@@ -142,18 +213,48 @@ export function ProfileForm({ user }: ProfileFormProps) {
               initials(values.name) || <UserRound className="size-6" />
             )}
           </span>
-          <div className="min-w-0 flex-1 space-y-1">
+
+          <div className="min-w-0 flex-1 space-y-2">
             <Input
+              ref={fileInputRef}
               id="profile-image"
-              type="url"
-              placeholder="https://example.com/avatar.jpg"
-              value={values.image}
-              onChange={(event) => update("image", event.target.value)}
-              autoComplete="off"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleImageChange}
+              disabled={isUploading}
+              className="cursor-pointer file:mr-3 file:cursor-pointer"
             />
-            <p className="text-xs text-muted-foreground">
-              Paste a direct image URL (ImgBB upload can be wired here later).
-            </p>
+            <div className="flex items-center gap-3">
+              {isUploading ? (
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Loader2 className="size-3 animate-spin" />
+                  Uploading image…
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  PNG, JPG or WebP · max 5 MB
+                  {imageFile && (
+                    <span className="font-medium text-foreground">
+                      {" "}
+                      · {imageFile.name}
+                    </span>
+                  )}
+                </p>
+              )}
+              {imageFile && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={clearImage}
+                  disabled={isUploading}
+                  className="text-destructive hover:text-destructive"
+                >
+                  <Trash2 className="size-3" />
+                  Remove
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -218,7 +319,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
       </div>
 
       <div className="flex items-center gap-3 border-t border-border pt-4">
-        <Button type="submit" disabled={isSaving || !isDirty}>
+        <Button type="submit" disabled={isSaving || isUploading || !hasChanges}>
           {isSaving ? (
             <>
               <Loader2 className="size-4 animate-spin" />
@@ -231,15 +332,26 @@ export function ProfileForm({ user }: ProfileFormProps) {
             </>
           )}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isSaving || !isDirty}
-          onClick={() => setValues(user)}
-        >
-          Reset
-        </Button>
-        {!isDirty && (
+        {onCancel ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSaving}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSaving || !isDirty}
+            onClick={() => setValues(user)}
+          >
+            Reset
+          </Button>
+        )}
+        {!hasChanges && (
           <p className="text-xs text-muted-foreground">Nothing to save yet.</p>
         )}
       </div>

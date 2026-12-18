@@ -24,9 +24,19 @@ import {
   SidebarMenuItem,
   SidebarSeparator,
 } from "@/components/ui/sidebar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { authClient } from "@/lib/auth-client"
 
 type Role = "admin" | "student" | "tutor"
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("")
+}
 
 interface MenuItem {
   id: string
@@ -123,12 +133,34 @@ const menuItemsbyrole: Record<Role, MenuItem[]> = {
 }
 
 export function DashboardSidebar() {
-  const { data: session } = authClient.useSession()
+  const { data: session, isPending } = authClient.useSession()
   const role: Role = session?.user?.role ?? "student"
+
+  const user = session?.user
+  const avatarSrc = user?.image || undefined
+  const displayName = user?.name || (isPending ? "…" : "Guest")
 
   return (
     <Sidebar>
-      <SidebarHeader />
+      <SidebarHeader>
+        <div className="flex items-center gap-3 px-2 py-1.5">
+          <Avatar size="default" className="size-9">
+            {avatarSrc && <AvatarImage src={avatarSrc} alt={displayName} />}
+            <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
+              {initials(displayName) || "?"}
+            </AvatarFallback>
+          </Avatar>
+
+          <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+            <p className="truncate text-sm font-semibold text-sidebar-foreground">
+              {displayName}
+            </p>
+            <p className="truncate text-xs text-sidebar-foreground/70 capitalize">
+              {user ? `${role} account` : "Not signed in"}
+            </p>
+          </div>
+        </div>
+      </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>

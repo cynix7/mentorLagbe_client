@@ -1,3 +1,7 @@
+"use server"
+
+import { authFetch } from "../core/server"
+
 export type ApplicationStatus = "Pending" | "Accepted" | "Rejected"
 
 export interface TuitionApplication {
@@ -26,7 +30,7 @@ export const getApplications = async (query: string = "") => {
     const url = query
       ? `${BASE_URL}/applications?${query}`
       : `${BASE_URL}/applications`
-    const response = await fetch(url, { cache: "no-store" })
+    const response = await authFetch(url);
     return await response.json()
   } catch (error) {
     console.error("Error fetching applications:", error)
