@@ -1,9 +1,11 @@
+"use server"
+
+import { authFetch, protectedMutation } from "../core/server"
+
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
 
 export const getPremiumUserById = async (userId: string) => {
-  const res = await fetch(`${BASE_URL}/user/${userId}/premium`, {
-    cache: "no-store",
-  })
+  const res = await authFetch(`${BASE_URL}/user/${userId}/premium`)
 
   if (!res.ok) {
     throw new Error(`Failed to fetch premium status for user ${userId}`)
@@ -16,13 +18,11 @@ export const updateUserRole = async (
   userId: string,
   role: "student" | "tutor" | "admin"
 ) => {
-  const res = await fetch(`${BASE_URL}/user/${userId}/role`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ role }),
-  })
+  const res = await protectedMutation(
+    `${BASE_URL}/user/${userId}/role`,
+    "PATCH",
+    { role }
+  )
 
   if (!res.ok) {
     throw new Error("Failed to update the user's role.")
@@ -33,6 +33,6 @@ export const updateUserRole = async (
 
 export const getUsers= async ()=>{
 
-  const res= fetch(`${BASE_URL}/user`);
+  const res= await authFetch(`${BASE_URL}/user`);
   return (await res).json();
 }

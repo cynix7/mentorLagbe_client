@@ -1,3 +1,7 @@
+"use server"
+
+import { protectedMutation } from "../core/server"
+
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
 
 interface FormValues {
@@ -61,13 +65,8 @@ export const getTuitionsCount = async (query: string = "") => {
 
 export const postTuition = async (tuitionData: FormValues) => {
   try {
-    const response = await fetch(`${BASE_URL}/tuitions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(tuitionData),
-    })
+    const url = `${BASE_URL}/tuitions`
+    const response = await protectedMutation(url, "POST", tuitionData)
 
     return await parseActionResponse(response, "Failed to submit tuition")
   } catch (error) {
@@ -76,24 +75,13 @@ export const postTuition = async (tuitionData: FormValues) => {
   }
 }
 
-/**
- * Generic tuition update — PATCH /tuitions/:id with a partial body.
- * Keep the payload limited to tutor-editable fields (or admin approval
- * fields when called from the admin flow).
- */
 export const updateTuition = async (
   tuitionId: string,
   updates: Partial<FormValues> & Record<string, unknown>
 ) => {
   try {
-    const response = await fetch(
-      `${BASE_URL}/tuitions/${encodeURIComponent(tuitionId)}`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updates),
-      }
-    )
+    const url = `${BASE_URL}/tuitions/${encodeURIComponent(tuitionId)}`
+    const response = await protectedMutation(url, "PATCH", updates)
 
     return await parseActionResponse(response, "Failed to update tuition")
   } catch (error) {
@@ -109,12 +97,8 @@ export const updateApprovalStatus = async (
 
 export const deleteTuition = async (tuitionId: string) => {
   try {
-    const response = await fetch(
-      `${BASE_URL}/tuitions/${encodeURIComponent(tuitionId)}`,
-      {
-        method: "DELETE",
-      }
-    )
+    const url = `${BASE_URL}/tuitions/${encodeURIComponent(tuitionId)}`
+    const response = await protectedMutation(url, "DELETE")
 
     return await parseActionResponse(response, "Failed to delete tuition")
   } catch (error) {

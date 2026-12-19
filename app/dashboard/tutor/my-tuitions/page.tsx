@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import {
@@ -108,6 +108,8 @@ const EDIT_GRID_FIELDS: {
 ]
 
 const isHttpUrl = (v = "") => /^https?:\/\/.+/i.test(v.trim())
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
 const isActive = (t: TutorTuition) => {
   if (typeof t.activeStatus === "string") {
     return t.activeStatus.toLowerCase() === "active"
@@ -181,7 +183,7 @@ function validateEdit(v: EditValues) {
   if (v.description.trim().length < 20)
     errors.description = "Description must be at least 20 characters."
   if (!isHttpUrl(v.bannerImage))
-    errors.bannerImage = "Enter a valid http:// or https:// image URL."
+    errors.bannerImage = "Banner image is required — upload an image."
   return errors
 }
 
@@ -254,6 +256,11 @@ export default function MyTuitionsPage() {
   const [editErrors, setEditErrors] = useState<
     Partial<Record<keyof EditValues, string>>
   >({})
+  const [editBannerFileName, setEditBannerFileName] = useState<string | null>(
+    null
+  )
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false)
+  const editBannerInputRef = useRef<HTMLInputElement>(null)
 
   const fetchKey =
     !isSessionPending && (tutorId || tutorEmail)
@@ -330,6 +337,7 @@ export default function MyTuitionsPage() {
     setEditValues(toEditValues(tuition))
     setEditErrors({})
     setBanner(null)
+    setEditBannerFileName(null)
   }
 
   function updateField<K extends keyof EditValues>(
@@ -339,6 +347,59 @@ export default function MyTuitionsPage() {
     setEditValues((prev) => (prev ? { ...prev, [field]: value } : prev))
     if (editErrors[field])
       setEditErrors((prev) => ({ ...prev, [field]: undefined }))
+  }
+
+  /**
+   * Banner image picked in the edit dialog: validates the file, uploads it
+   * to ImgBB and stores the returned URL in `editValues.bannerImage`.
+   */
+  async function handleEditBannerChange(
+    event: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const input = event.target
+    const file = input.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose an image file (PNG, JPG or WebP).")
+      input.value = ""
+      return
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error("Image must be 5 MB or smaller.")
+      input.value = ""
+      return
+    }
+
+    setIsUploadingBanner(true)
+    try {
+      const formData = new FormData()
+      formData.append("image", file)
+      const imgbbAPI = `https://api.imgbb.com/1/upload?key=${process.env.NEXT_PUBLIC_IMGBB_API_KEY}`
+
+      const res = await fetch(imgbbAPI, { method: "POST", body: formData })
+      const result = await res.json().catch(() => null)
+
+      if (!res.ok || result?.error || !result?.data?.url) {
+        toast.error(result?.error?.message || "Image upload failed. Try again.")
+        input.value = ""
+        return
+      }
+
+      updateField("bannerImage", result.data.url)
+      setEditBannerFileName(file.name)
+    } catch {
+      toast.error("Image upload failed. Check your connection and try again.")
+      input.value = ""
+    } finally {
+      setIsUploadingBanner(false)
+    }
+  }
+
+  function clearEditBanner() {
+    updateField("bannerImage", "")
+    setEditBannerFileName(null)
+    if (editBannerInputRef.current) editBannerInputRef.current.value = ""
   }
 
   async function handleSaveEdit(e: FormEvent<HTMLFormElement>) {
@@ -1032,18 +1093,69 @@ export default function MyTuitionsPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-bannerImage">Banner Image URL</Label>
-                  <Input
-                    id="edit-bannerImage"
-                    type="url"
-                    value={editValues.bannerImage}
-                    onChange={(e) => updateField("bannerImage", e.target.value)}
-                    aria-invalid={Boolean(editErrors.bannerImage)}
-                  />
+                  <Label htmlFor="edit-bannerImage">Banner Image</Label>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Input
+                      ref={editBannerInputRef}
+                      id="edit-bannerImage"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleEditBannerChange}
+                      disabled={isUploadingBanner}
+                      aria-invalid={Boolean(editErrors.bannerImage)}
+                      className="max-w-64 cursor-pointer file:mr-3 file:cursor-pointer"
+                    />
+                    {editValues.bannerImage && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={clearEditBanner}
+                        disabled={isUploadingBanner}
+                        className="text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <p
+                    className={cn(
+                      "text-xs",
+                      isUploadingBanner
+                        ? "inline-flex items-center gap-1.5 font-medium text-foreground"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {isUploadingBanner ? (
+                      <>
+                        <Loader2 className="size-3 animate-spin" />
+                        Uploading image…
+                      </>
+                    ) : (
+                      <>
+                        PNG, JPG or WebP · max 5 MB · uploaded to ImgBB
+                        {editBannerFileName && (
+                          <span className="font-medium text-foreground">
+                            {" "}
+                            · {editBannerFileName}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </p>
                   {editErrors.bannerImage && (
                     <p className="text-xs text-destructive">
                       {editErrors.bannerImage}
                     </p>
+                  )}
+
+                  {isHttpUrl(editValues.bannerImage) && (
+                    <BannerThumb
+                      src={editValues.bannerImage}
+                      alt="Banner preview"
+                      className="mt-1 h-24 w-full"
+                    />
                   )}
                 </div>
 
@@ -1077,7 +1189,10 @@ export default function MyTuitionsPage() {
                   >
                     Cancel
                   </Button>
-                  <Button type="submit" disabled={savingEdit}>
+                  <Button
+                    type="submit"
+                    disabled={savingEdit || isUploadingBanner}
+                  >
                     {savingEdit ? (
                       <>
                         <Loader2 className="size-4 animate-spin" />

@@ -1,4 +1,3 @@
-// Server-only: reads the request session via next/headers
 import { headers } from "next/headers"
 
 import { auth } from "@/lib/auth"
@@ -28,7 +27,6 @@ interface RawUser {
   createdAt?: string | Date
 }
 
-// Legacy docs may carry a role outside our three (e.g. "user")
 function normalizeRole(role: unknown): UserRole {
   return ROLES.includes(role as UserRole) ? (role as UserRole) : "student"
 }

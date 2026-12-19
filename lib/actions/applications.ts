@@ -1,6 +1,6 @@
 "use server"
 
-import { authFetch } from "../core/server"
+import { authFetch, protectedMutation } from "../core/server"
 
 export type ApplicationStatus = "Pending" | "Accepted" | "Rejected"
 
@@ -42,7 +42,7 @@ export const getApplicationsCount = async (query: string = "") => {
     const url = query
       ? `${BASE_URL}/applications/count?${query}`
       : `${BASE_URL}/applications/count`
-    const response = await fetch(url, { cache: "no-store" })
+    const response = await authFetch(url)
     return await response.json()
   } catch (error) {
     console.error("Error fetching applications count :", error)
@@ -52,13 +52,11 @@ export const getApplicationsCount = async (query: string = "") => {
 
 export async function applyForTuition(data: TuitionApplication) {
   try {
-    const response = await fetch(`${BASE_URL}/applications`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(data),
-    })
+    const response = await protectedMutation(
+      `${BASE_URL}/applications`,
+      "POST",
+      data
+    )
     if (!response.ok) {
       let message = "Failed to submit the application."
       try {
@@ -83,9 +81,10 @@ export async function applyForTuition(data: TuitionApplication) {
 export async function cancelApplication(applicationId: string) {
   try {
     const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
-    const res = await fetch(`${BASE_URL}/applications/${applicationId}`, {
-      method: "DELETE",
-    })
+    const res = await protectedMutation(
+      `${BASE_URL}/applications/${applicationId}`,
+      "DELETE"
+    )
     if (!res.ok) throw new Error("Failed to cancel the application.")
   } catch (error) {
     console.error("Error cancelling application:", error)
@@ -99,11 +98,11 @@ export async function updateApplicationStatus(
 ) {
   try {
     const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000"
-    const res = await fetch(`${BASE_URL}/applications/${applicationId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    })
+    const res = await protectedMutation(
+      `${BASE_URL}/applications/${applicationId}`,
+      "PATCH",
+      { status }
+    )
     if (!res.ok) throw new Error("Failed to update application status.")
   } catch (error) {
     console.error("Error updating application status:", error)
