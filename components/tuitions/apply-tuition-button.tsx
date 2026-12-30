@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Loader2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -59,6 +59,7 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
   const router = useRouter()
 
   const [open, setOpen] = useState(false)
+  const [isChecking, setIsChecking] = useState(false)
   const [phone, setPhone] = useState("")
   const [preferredSchedule, setPreferredSchedule] = useState("")
   const [learningNote, setLearningNote] = useState("")
@@ -73,12 +74,26 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
     if (!user) {
       router.push(`/sign-in?redirectTo=/tuitions/${tuition._id}`)
       return
-    } else if (user.role === "student") {
-      // One application per student per tuition — check before opening the form
-      try {
-        const existing = await getApplications(
-          `applicantEmail=${encodeURIComponent(user.email)}`
-        )
+    } else if (user.role !== "student") {
+      // Button is disabled for non-students — defensive fallback only
+      toast.error("Only students can apply for tuitions.")
+      return
+    }
+
+    setIsChecking(true)
+    try {
+      // Run all three pre-checks in parallel — running them one after another
+      // made the form take seconds to appear after deploy.
+      const [existingResult, premiumResult, countResult] =
+        await Promise.allSettled([
+          getApplications(`applicantEmail=${encodeURIComponent(user.email)}`),
+          getPremiumUserById(user.id),
+          getApplicationsCount(`applicantEmail=${user.email}`),
+        ])
+
+      // One application per student per tuition
+      if (existingResult.status === "fulfilled") {
+        const existing = existingResult.value
         const alreadyApplied =
           Array.isArray(existing) &&
           existing.some(
@@ -88,33 +103,37 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
           toast.error("You have already applied for this tuition.")
           return
         }
-      } catch (error) {
-        console.error("Error checking existing application:", error)
+      } else {
+        console.error(
+          "Error checking existing application:",
+          existingResult.reason
+        )
       }
 
       // Plan checks: free users are capped at 5 applications → upgrade to Pro.
       // If either check fails, still open the sheet instead of dying silently.
-      const premiumResult = await getPremiumUserById(user.id)
+      let premium = true
+      if (premiumResult.status === "fulfilled") {
+        premium = premiumResult.value?.premium
+      } else {
+        console.error("Error checking premium status:", premiumResult.reason)
+      }
 
-      console.log(premiumResult)
-      try {
-        const response = await getApplicationsCount(
-          `applicantEmail=${user.email}`
-        )
-        const count = response?.count ?? 0
+      let count = 0
+      if (countResult.status === "fulfilled") {
+        count = countResult.value?.count ?? 0
+      } else {
+        console.error("Error checking plan limits:", countResult.reason)
+      }
 
-        if (!premiumResult.premium && count >= 5) {
-          router.push("/pricing")
-          return
-        }
-      } catch (error) {
-        console.error("Error checking plan limits:", error)
+      if (!premium && count >= 5) {
+        router.push("/pricing")
+        return
       }
 
       setOpen(true)
-    } else {
-      // Button is disabled for non-students — defensive fallback only
-      toast.error("Only students can apply for tuitions.")
+    } finally {
+      setIsChecking(false)
     }
   }
 
@@ -181,16 +200,22 @@ export function ApplyTuitionButton(props: ApplyTuitionButtonProps) {
     <>
       <Button
         size="lg"
-        disabled={!active || restricted}
+        disabled={!active || restricted || isChecking}
         className="w-full gap-2 rounded-xl"
         onClick={handleApplyClick}
       >
-        {restricted
-          ? "Students Only"
-          : active
-            ? "Apply for This Tuition"
-            : "Tuition Closed"}
-        {active && !restricted && <ArrowRight className="size-4" />}
+        {isChecking
+          ? "Checking Availability..."
+          : restricted
+            ? "Students Only"
+            : active
+              ? "Apply for This Tuition"
+              : "Tuition Closed"}
+        {isChecking ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          active && !restricted && <ArrowRight className="size-4" />
+        )}
       </Button>
 
       {restricted && (

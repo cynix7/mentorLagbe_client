@@ -46,8 +46,15 @@ export const protectedMutation = async (api: string, method: string, data?: unkn
 }
 
 export const requireRole = async (role: string) => {
-    const session = await getSession();
-    if (!session || session?.user.role !== role) {
+    let session: Awaited<ReturnType<typeof getSession>> | null = null;
+    try {
+        session = await getSession();
+    } catch (error) {
+        // Session lookup failed (DB hiccup, invalid cookie, env issue) —
+        // treat it as signed out instead of crashing into the error page.
+        console.error("requireRole: failed to read session:", error);
+    }
+    if (!session || session.user?.role !== role) {
         redirect("/unauthorized");
     }
     return session;
